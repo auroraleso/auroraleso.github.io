@@ -153,6 +153,26 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
       return colors[index-4]||'hsl('+Math.round(((index-16)*137.508+29)%360)+' 60% '+(index%2?37:52)+'%)';
     }
 
+
+    let monthMoves=[];
+    function updateEnvelopeBalances(){
+      state.categories.forEach((category,index)=>{
+        const display=root.querySelector('[data-envelope-balance="'+index+'"]');
+        if(!display)return;
+        const budget=Number.isFinite(category.target)?Math.max(category.target,category.carry||0):category.items.reduce((sum,item)=>sum+(Number(item.value)||0),0);
+        const matches=(move,item)=>{const name=move.category.trim().toLowerCase(),label=item.label.trim().toLowerCase();return move.personalItemId?move.personalItemId===item.id:!move.personalCategoryId&&(name===label||name===label.split(' (')[0]);};
+        const relevant=monthMoves.filter(move=>move.personalCategoryId?move.personalCategoryId===category.id:move.category.trim().toLowerCase()===category.label.trim().toLowerCase()||category.items.some(item=>matches(move,item)));
+        const spent=relevant.reduce((sum,move)=>sum+move.amount,0);
+        category.items.forEach((item,itemIndex)=>{
+          const line=root.querySelector('[data-item-balance="'+index+':'+itemIndex+'"]');
+          if(!line)return;
+          const used=relevant.filter(move=>matches(move,item)).reduce((sum,move)=>sum+move.amount,0);
+          line.textContent='Residuo voce: '+formatEuro((Math.round(item.value*100)-used)/100)+' · Speso: '+formatEuro(used/100);
+        });
+        display.textContent='Residuo del mese: '+formatEuro((Math.round(budget*100)-spent)/100)+' · Speso: '+formatEuro(spent/100);
+      });
+    }
+    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail;updateEnvelopeBalances();});
     function calculateMetrics() {
       const income = Math.max(0, Number(state.income) || 0);
       let totalExpenses = 0;
@@ -190,6 +210,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
      * Aggiorna solo i KPI numerici e il grafico senza ricreare gli input (mantiene il focus durante la digitazione)
      */
     function updateCalculationsAndCharts() {
+      updateEnvelopeBalances();
       const metrics = calculateMetrics();
 
       // 1. Aggiorna Hero Card
@@ -427,6 +448,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
                 </div>
               </div>
 
+              <small class="item-balance" data-item-balance="${catIdx}:${itemIdx}"></small>
               <!-- Slider fluido -->
               <div class="flex items-center gap-3">
                 <input
@@ -459,6 +481,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
             </div>
 
             <div class="category-envelope"><label>Budget della categoria<input type="number" min="0" step="0.01" inputmode="decimal" data-envelope="target" data-category-index="${catIdx}" value="${Number.isFinite(cat.target)?cat.target:'' }" placeholder="Facoltativo"></label><label>Avanzo dal mese prima<input type="number" min="0" step="0.01" inputmode="decimal" data-envelope="carry" data-category-index="${catIdx}" value="${Number.isFinite(cat.carry)?cat.carry:'' }"></label><small>Con un budget impostato, il totale indica quanto ricaricare. Le singole voci restano come dettaglio.</small></div>
+            <p class="envelope-balance" data-envelope-balance="${catIdx}"></p>
             <!-- Lista Voci -->
             <div class="p-4 sm:p-5 space-y-3 flex-1">
               ${itemsHtml || '<p class="text-xs text-slate-400 italic text-center py-3">Nessuna voce in questa categoria.</p>'}
@@ -740,6 +763,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         saveState();
       });
       initGlobalControls();
+      saveState();
       renderCategories();
       updateCalculationsAndCharts();
     })();
@@ -1674,7 +1698,10 @@ function compactPlan(root,tab){
    hero.after(chart);
    const projection=document.createElement('button');projection.type='button';projection.className='compact-projection';projection.textContent='Proiezioni';
    projection.onclick=()=>document.dispatchEvent(new Event('filo-projections'));
-   hero.append(projection);
+   const movements=document.createElement('button');
+   movements.type='button';movements.className='compact-projection';movements.textContent='Movimenti';
+   movements.onclick=()=>document.dispatchEvent(new Event('filo-movements'));
+   hero.append(projection,movements);
    const categoryForm=document.createElement('form');
    categoryForm.className='add-category';
    categoryForm.innerHTML='<label>Nome categoria<input type="text" maxlength="60" required placeholder="Es. Regali"></label><button type="submit">Aggiungi</button>';
@@ -1718,6 +1745,7 @@ function compactPlan(root,tab){
        cost.textContent=budget?(amount?.textContent||'').trim():Number(amount?.value||0).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
      };
      sync();
+     if(budget){const balance=element.querySelector('.envelope-balance');if(balance){const remaining=document.createElement('small');remaining.className='tile-balance';label.append(remaining);const refresh=()=>{remaining.textContent=balance.textContent.split(' · ')[0];};new MutationObserver(refresh).observe(balance,{childList:true,subtree:true});refresh();}}
      element.addEventListener('input',()=>queueMicrotask(sync));element.addEventListener('change',()=>queueMicrotask(sync));
      if(budget&&amount)new MutationObserver(sync).observe(amount,{childList:true,characterData:true,subtree:true});
    }
@@ -1732,7 +1760,7 @@ function compactPlan(root,tab){
  root.append(style);
 }
 
-return (tab,screen)=>{let view=views.get(tab);if(!view){view=document.createElement('section');screen.replaceChildren(view);const root=view.attachShadow({mode:'open'});factories[tab](root);
+return (tab,screen,moves)=>{let view=views.get(tab);if(!view){view=document.createElement('section');screen.replaceChildren(view);const root=view.attachShadow({mode:'open'});factories[tab](root);
  const legacy=root.querySelector('.plan-body header');
  if(legacy){
    const details=document.createElement('details');
@@ -1761,8 +1789,9 @@ return (tab,screen)=>{let view=views.get(tab);if(!view){view=document.createElem
  for(const input of root.querySelectorAll('input[type="number"]'))input.inputMode='decimal';
  if(tab==='reference-budget'){
    const tileStyle=document.createElement('style');
-   tileStyle.textContent='#categoriesContainer{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;align-items:start}#categoriesContainer>.category-tile{min-width:0;margin:0!important;border-radius:15px;background:#fff;box-shadow:0 3px 12px #20352a08;overflow:hidden}#categoriesContainer>.category-tile[open]{grid-column:1/-1}#categoriesContainer>.category-tile>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;align-items:start;gap:7px 6px;min-height:110px;padding:12px 14px}#categoriesContainer>.category-tile>summary:before{content:"";width:22px;height:5px;background:var(--category-accent,#4b805f);border-radius:8px;grid-column:1;grid-row:1;margin:5px 0}#categoriesContainer>.category-tile>summary span{grid-column:1/-1;grid-row:2;overflow-wrap:anywhere;line-height:1.25}#categoriesContainer>.category-tile>summary b{grid-column:1/-1;grid-row:3;margin:0;text-align:left;font-size:14px;font-weight:650}#categoriesContainer>.category-tile>summary:after{grid-column:2;grid-row:1}#categoriesContainer>.category-tile[open]>summary{min-height:56px;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-rows:auto;align-items:center}#categoriesContainer>.category-tile[open]>summary span,#categoriesContainer>.category-tile[open]>summary b,#categoriesContainer>.category-tile[open]>summary:after{grid-column:auto;grid-row:1}#categoriesContainer>.category-tile[open]>summary b{text-align:right}@media(max-width:520px){#categoriesContainer{grid-template-columns:repeat(2,minmax(0,1fr))}#categoriesContainer>.category-tile>summary{padding:10px;min-height:108px;font-size:14px}}';
+   tileStyle.textContent='.tile-balance{grid-column:1/-1;color:#52695b;font-size:12px}.category-tile[open] .tile-balance{grid-row:2}.envelope-balance{padding:0 12px 8px;color:#284b3a;font-size:14px;font-weight:650}#categoriesContainer{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;align-items:start}#categoriesContainer>.category-tile{min-width:0;margin:0!important;border-radius:15px;background:#fff;box-shadow:0 3px 12px #20352a08;overflow:hidden}#categoriesContainer>.category-tile[open]{grid-column:1/-1}#categoriesContainer>.category-tile>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;align-items:start;gap:7px 6px;min-height:110px;padding:12px 14px}#categoriesContainer>.category-tile>summary:before{content:"";width:22px;height:5px;background:var(--category-accent,#4b805f);border-radius:8px;grid-column:1;grid-row:1;margin:5px 0}#categoriesContainer>.category-tile>summary span{grid-column:1/-1;grid-row:2;overflow-wrap:anywhere;line-height:1.25}#categoriesContainer>.category-tile>summary b{grid-column:1/-1;grid-row:3;margin:0;text-align:left;font-size:14px;font-weight:650}#categoriesContainer>.category-tile>summary:after{grid-column:2;grid-row:1}#categoriesContainer>.category-tile[open]>summary{min-height:56px;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-rows:auto;align-items:center}#categoriesContainer>.category-tile[open]>summary span,#categoriesContainer>.category-tile[open]>summary b,#categoriesContainer>.category-tile[open]>summary:after{grid-column:auto;grid-row:1}#categoriesContainer>.category-tile[open]>summary b{text-align:right}@media(max-width:520px){#categoriesContainer{grid-template-columns:repeat(2,minmax(0,1fr))}#categoriesContainer>.category-tile>summary{padding:10px;min-height:108px;font-size:14px}}';
    root.append(tileStyle);
  }
  root.append(fields);
- views.set(tab,view);}else if(screen.firstElementChild!==view)screen.replaceChildren(view);if(tab==='reference-pac')window.dispatchEvent(new Event('resize'));};})();
+ views.set(tab,view);}else if(screen.firstElementChild!==view)screen.replaceChildren(view);if(tab==='reference-pac')window.dispatchEvent(new Event('resize'));
+ else view.shadowRoot.dispatchEvent(new CustomEvent('filo-month-moves',{detail:moves||[]}));};})();
