@@ -498,7 +498,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 <span>Aggiungi voce in ${escapeHtml(cat.label)}</span>
               </button>
-              ${cat.id?.startsWith("cat-")?'<button type="button" data-delete-category="'+catIdx+'" class="delete-category">Elimina categoria</button>':''}
+              <button type="button" data-delete-category="${catIdx}" class="delete-category">Elimina categoria</button>
             </div>
           </div>
         `;
@@ -761,7 +761,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         const button=event.target.closest('[data-delete-category]');
         if(!button)return;
         const category=state.categories[Number(button.dataset.deleteCategory)];
-        if(!category?.id?.startsWith('cat-'))return;
+        if(!category)return;
         document.dispatchEvent(new CustomEvent('filo-delete-category',{detail:{
           label:category.label,
           remove(){
