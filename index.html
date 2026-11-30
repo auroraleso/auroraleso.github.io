@@ -120,6 +120,16 @@ function personalChoices(){
     ...category.items.map(item=>({label:item.label,category,item}))
   ]);
 }
+function budgetSourceOptions(choices,selectedIndex){
+  const groups=new Map();
+  for(const [index,choice] of choices.entries()){
+    const {category,item,label}=choice;
+    const options=groups.get(category)||[];
+    options.push('<option value="budget:'+index+'"'+(index===selectedIndex?' selected':'')+'>'+escape(item?label:'Intera categoria · '+label)+'</option>');
+    groups.set(category,options);
+  }
+  return [...groups].map(([category,options])=>'<optgroup label="'+escape(category.label)+'">'+options.join('')+'</optgroup>').join('');
+}
 function move(id,kind='out') {
   const old=state.moves.find(x=>x.id===id);
   const salary=!old&&kind==='in';
@@ -132,7 +142,7 @@ function move(id,kind='out') {
     field('date','Data','date',item.date,'required')+number('amount','Importo in euro',item.amount?item.amount/100:'','0.01')+
     field('note','Descrizione','text',item.note,'required maxlength="100"')+
     '<div id="expenseFields"><label>Da dove scalare<select name="spendPocket"><option value="">Usa la categoria del movimento</option>'+
-    (choices.length?'<optgroup label="Dettaglio categorie e voci">'+choices.map((choice,i)=>'<option value="budget:'+i+'"'+(!item.spendPocket&&i===savedChoice?' selected':'')+'>'+escape(choice.item?choice.category.label+' / '+choice.label:choice.label)+'</option>').join('')+'</optgroup>':'')+
+    budgetSourceOptions(choices,item.spendPocket?-1:savedChoice)+
     (item.spendPocket?'<optgroup label="Pocket virtuale già associato">'+state.goals.filter(g=>g.id===item.spendPocket).map(g=>'<option value="goal:'+escape(g.id)+'"'+(item.spendPocket===g.id?' selected':'')+'>'+escape(g.name)+' · '+money(pocketBalance(g))+'</option>').join('')+'</optgroup>':'')+'</select></label>'+field('category','Categoria','text',item.kind==='out'?item.category:'','maxlength="100" list="categories"')+
     '<datalist id="categories">'+[...state.rules,...personalChoices().map(c=>({name:c.label}))].map(r=>'<option value="'+escape(r.name)+'">').join('')+'</datalist><label><span><input name="extra" type="checkbox" '+(item.extra?'checked':'')+'> Spesa extra</span></label></div>',
     f=>{const kind=f.get('kind'), newDate=f.get('date');const x={...item,kind,date:newDate,amount:cents(f,'amount'),note:f.get('note').trim(),category:kind==='save'?item.category:kind==='in'?'Entrate':f.get('category').trim()||'Altro',extra:kind==='out'&&f.has('extra')};const name=x.category.toLowerCase(),source=String(f.get('spendPocket')||'');
