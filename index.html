@@ -124,17 +124,23 @@ function move(id,kind='out') {
   const old=state.moves.find(x=>x.id===id);
   const salary=!old&&kind==='in';
   const item=old || {id:uid(),kind,amount:0,date:activeDate(),category:kind==='in'?'Stipendio':'',note:kind==='in'?'Stipendio':'',extra:false};
+  const choices=personalChoices();
+  const savedChoice=choices.findIndex(choice=>choice.category.id===item.personalCategoryId&&(choice.item?.id||'')===(item.personalItemId||''));
   const options=[['out','Spesa'],['in','Entrata'],...(item.kind==='save'?[['save','Accantonamento']]:[])];
   modal(old?'Modifica movimento':salary?'Registra stipendio':'Nuovo movimento',
     (salary?'<input type="hidden" name="kind" value="in">':'<label>Tipo<select name="kind">'+options.map(([v,l])=>'<option value="'+v+'" '+(item.kind===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>')+
     field('date','Data','date',item.date,'required')+number('amount','Importo in euro',item.amount?item.amount/100:'','0.01')+
     field('note','Descrizione','text',item.note,'required maxlength="100"')+
-    '<div id="expenseFields"><label>Pocket da cui scalare<select name="spendPocket"><option value="">Nessun Pocket</option>'+state.goals.map(g=>'<option value="'+escape(g.id)+'"'+(item.spendPocket===g.id?' selected':'')+'>'+escape(g.name)+' · '+money(pocketBalance(g))+'</option>').join('')+'</select></label>'+field('category','Categoria','text',item.kind==='out'?item.category:'','maxlength="100" list="categories"')+
+    '<div id="expenseFields"><label>Da dove scalare<select name="spendPocket"><option value="">Usa la categoria del movimento</option>'+
+    (choices.length?'<optgroup label="Dettaglio categorie e voci">'+choices.map((choice,i)=>'<option value="budget:'+i+'"'+(!item.spendPocket&&i===savedChoice?' selected':'')+'>'+escape(choice.item?choice.category.label+' / '+choice.label:choice.label)+'</option>').join('')+'</optgroup>':'')+
+    (item.spendPocket?'<optgroup label="Pocket virtuale già associato">'+state.goals.filter(g=>g.id===item.spendPocket).map(g=>'<option value="goal:'+escape(g.id)+'"'+(item.spendPocket===g.id?' selected':'')+'>'+escape(g.name)+' · '+money(pocketBalance(g))+'</option>').join('')+'</optgroup>':'')+'</select></label>'+field('category','Categoria','text',item.kind==='out'?item.category:'','maxlength="100" list="categories"')+
     '<datalist id="categories">'+[...state.rules,...personalChoices().map(c=>({name:c.label}))].map(r=>'<option value="'+escape(r.name)+'">').join('')+'</datalist><label><span><input name="extra" type="checkbox" '+(item.extra?'checked':'')+'> Spesa extra</span></label></div>',
-    f=>{const kind=f.get('kind'), newDate=f.get('date');const x={...item,kind,date:newDate,amount:cents(f,'amount'),note:f.get('note').trim(),category:kind==='save'?item.category:kind==='in'?'Entrate':f.get('category').trim()||'Altro',extra:kind==='out'&&f.has('extra')};const name=x.category.toLowerCase(),choices=personalChoices();
-      const selected=choices.find(c=>c.label.toLowerCase()===name)||choices.find(c=>c.item&&c.label.split(' (')[0].toLowerCase()===name);
+    f=>{const kind=f.get('kind'), newDate=f.get('date');const x={...item,kind,date:newDate,amount:cents(f,'amount'),note:f.get('note').trim(),category:kind==='save'?item.category:kind==='in'?'Entrate':f.get('category').trim()||'Altro',extra:kind==='out'&&f.has('extra')};const name=x.category.toLowerCase(),source=String(f.get('spendPocket')||'');
+      const explicit=source.startsWith('budget:')?choices[Number(source.slice(7))]:null;
+      if(kind==='out'&&explicit&&x.category==='Altro')x.category=explicit.label;
+      const selected=explicit||choices.find(c=>c.label.toLowerCase()===name)||choices.find(c=>c.item&&c.label.split(' (')[0].toLowerCase()===name);
       x.personalCategoryId=kind==='out'?(selected?.category.id||(x.category===old?.category?old.personalCategoryId:undefined)):undefined;
-      x.personalItemId=kind==='out'?(selected?.item?.id||(!selected&&x.category===old?.category?old.personalItemId:undefined)):undefined;x.spendPocket=kind==='out'?String(f.get('spendPocket')||''):undefined;
+      x.personalItemId=kind==='out'?(selected?.item?.id||(!selected&&x.category===old?.category?old.personalItemId:undefined)):undefined;x.spendPocket=kind==='out'&&source.startsWith('goal:')?source.slice(5):undefined;
       if(x.spendPocket){
         const pocket=state.goals.find(g=>g.id===x.spendPocket);
         if(!pocket)throw Error('Scegli un Pocket esistente.');
