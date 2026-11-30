@@ -1727,7 +1727,7 @@ function compactPlan(root,tab){
    movements.onclick=()=>document.dispatchEvent(new Event('filo-movements'));
    const transfer=document.createElement('button');
    transfer.type='button';transfer.id='save-plan-surplus';transfer.className='compact-projection';
-   transfer.textContent='Sposta nei risparmi';
+   transfer.textContent='Chiudi il mese';
    transfer.onclick=()=>document.dispatchEvent(new CustomEvent('filo-save-surplus',{detail:Number(transfer.dataset.available)||0}));
    hero.append(projection,movements,transfer);
    const categoryForm=document.createElement('form');
@@ -1822,5 +1822,5 @@ return (tab,screen,moves,month,savedFromPlan=0)=>{let view=views.get(tab);if(!vi
    root.append(tileStyle);
  }
  root.append(fields);
- views.set(tab,view);}else if(screen.firstElementChild!==view)screen.replaceChildren(view);if(tab==='reference-pac')window.dispatchEvent(new Event('resize'));
+ views.set(tab,view);}else if(view.parentElement!==screen)screen.replaceChildren(view);if(tab==='reference-pac')window.dispatchEvent(new Event('resize'));
  else view.shadowRoot.dispatchEvent(new CustomEvent('filo-month-moves',{detail:{moves:moves||[],month,savedFromPlan}}));};})();
