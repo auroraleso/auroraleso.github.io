@@ -167,7 +167,7 @@ function rule(index) {
 }
 function goal(id) {
   const old=state.goals.find(g=>g.id===id), g=old||{id:uid(),name:'',target:0,start:0,weight:1};
-  modal(old?'Modifica Pocket':'Nuovo Pocket',field('name','Nome','text',g.name,'required maxlength="100"')+number('target','Traguardo in euro',g.target?g.target/100:'','0.01')+number('start','Già da parte prima di Filo',g.start/100)+number('monthly','Quota mensile in euro',(g.monthly||0)/100)+number('weight','Priorità (più alta = prima)',g.weight,'1','1','100'),f=>save(validate({...state,goals:put(state.goals,{...g,monthly:cents(f,'monthly'),name:f.get('name').trim(),target:cents(f,'target'),start:cents(f,'start'),weight:Number(f.get('weight'))})}),'Obiettivo salvato.'),old&&!state.moves.some(x=>(x.kind==='save'&&x.category===g.id)||x.spendPocket===g.id)&&!(state.savingBatches||[]).some(b=>b.parts.some(p=>p.id===g.id))?()=>save({...state,goals:state.goals.filter(x=>x.id!==g.id)},'Obiettivo eliminato.'):null);
+  modal(old?'Modifica Pocket':'Nuovo Pocket',field('name','Nome','text',g.name,'required maxlength="100"')+number('target','Traguardo in euro',g.target?g.target/100:'','0.01')+(old?number('balance','Saldo attuale del Pocket',Math.max(0,pocketBalance(g))/100)+'<p class="muted">Correggere il saldo aggiorna anche il totale risparmi.</p>':number('start','Saldo iniziale del Pocket',0))+number('monthly','Quota mensile in euro',(g.monthly||0)/100)+number('weight','Priorità (più alta = prima)',g.weight,'1','1','100'),f=>save(validate({...state,goals:put(state.goals,{...g,monthly:cents(f,'monthly'),name:f.get('name').trim(),target:cents(f,'target'),start:old?g.start:cents(f,'start'),balanceAdjustment:old?(g.balanceAdjustment||0)+cents(f,'balance')-pocketBalance(g):0,weight:Number(f.get('weight'))})}),'Obiettivo salvato.'),old&&!state.moves.some(x=>(x.kind==='save'&&x.category===g.id)||x.spendPocket===g.id)&&!(state.savingBatches||[]).some(b=>b.parts.some(p=>p.id===g.id))?()=>save({...state,goals:state.goals.filter(x=>x.id!==g.id)},'Obiettivo eliminato.'):null);
 }
 byId('add').onclick=()=>move();
 function changeMonth(step){
@@ -246,6 +246,7 @@ validate=function(data){
   if(!Number.isSafeInteger(adjustment))throw Error('Correzione dei risparmi non valida.');
   const batches=checked.savingBatches||[];
   if(!Array.isArray(batches)||!batches.every(b=>b&&/^\d{4}-(0[1-9]|1[0-2])$/.test(b.month)&&isCash(b.amount)&&b.amount>0&&(b.transfer===undefined||b.transfer===true&&b.free===0)&&isCash(b.free)&&Array.isArray(b.parts)&&b.parts.every(p=>p&&isCash(p.amount)&&p.amount>0&&checked.goals.some(g=>g.id===p.id))&&b.parts.reduce((n,p)=>n+p.amount,b.free)===b.amount))throw Error('Ripartizioni dei risparmi non valide.');
+  if(checked.goals.some(g=>g.balanceAdjustment!==undefined&&!Number.isSafeInteger(g.balanceAdjustment)))throw Error("Correzione del saldo Pocket non valida.");
   if(checked.goals.some(g=>g.monthly!==undefined&&!isCash(g.monthly))||(checked.emergency!==undefined&&!isCash(checked.emergency)))throw Error('Quote o fondo di emergenza non validi.');
   const plan=checked.cashPlan;
   if(plan!==undefined&&(!plan||!isDate(plan.payday)||!isCash(plan.balance)||!isCash(plan.committed)))throw Error('Stima dello spendibile non valida.');
@@ -368,7 +369,7 @@ function pendingIncome(id,collect=false){
 }
 
 function pocketBalance(g){
-  return g.start+(g.reserved||0)+sum(state.moves.filter(x=>x.category===g.id),'save')-sum(state.moves.filter(x=>x.spendPocket===g.id),'out')+
+  return g.start+(g.reserved||0)+(g.balanceAdjustment||0)+sum(state.moves.filter(x=>x.category===g.id),'save')-sum(state.moves.filter(x=>x.spendPocket===g.id),'out')+
     (state.savingBatches||[]).reduce((n,b)=>n+b.parts.filter(p=>p.id===g.id).reduce((total,p)=>total+p.amount,0),0);
 }
 function splitSavings(amount,month){
