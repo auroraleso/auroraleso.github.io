@@ -167,7 +167,14 @@ function rule(index) {
 }
 function goal(id) {
   const old=state.goals.find(g=>g.id===id), g=old||{id:uid(),name:'',target:0,start:0,weight:1};
-  modal(old?'Modifica Pocket':'Nuovo Pocket',field('name','Nome','text',g.name,'required maxlength="100"')+number('target','Traguardo in euro',g.target?g.target/100:'','0.01')+(old?number('balance','Saldo attuale del Pocket',Math.max(0,pocketBalance(g))/100)+'<p class="muted">Correggere il saldo aggiorna anche il totale risparmi.</p>':number('start','Saldo iniziale del Pocket',0))+number('monthly','Quota mensile in euro',(g.monthly||0)/100)+number('weight','Priorità (più alta = prima)',g.weight,'1','1','100'),f=>save(validate({...state,goals:put(state.goals,{...g,monthly:cents(f,'monthly'),name:f.get('name').trim(),target:cents(f,'target'),start:old?g.start:cents(f,'start'),balanceAdjustment:old?(g.balanceAdjustment||0)+cents(f,'balance')-pocketBalance(g):0,weight:Number(f.get('weight'))})}),'Obiettivo salvato.'),old&&!state.moves.some(x=>(x.kind==='save'&&x.category===g.id)||x.spendPocket===g.id)&&!(state.savingBatches||[]).some(b=>b.parts.some(p=>p.id===g.id))?()=>save({...state,goals:state.goals.filter(x=>x.id!==g.id)},'Obiettivo eliminato.'):null);
+  modal(old?'Modifica Pocket':'Nuovo Pocket',field('name','Nome','text',g.name,'required maxlength="100"')+number('target','Traguardo in euro',g.target?g.target/100:'','0.01')+(old?number('balance','Saldo attuale del Pocket',Math.max(0,pocketBalance(g))/100)+'<p class="muted">La differenza passa tra questo Pocket e i risparmi liberi. Il totale resta uguale.</p>':number('start','Saldo iniziale del Pocket',0))+number('monthly','Quota mensile in euro',(g.monthly||0)/100)+number('weight','Priorità (più alta = prima)',g.weight,'1','1','100'),f=>{
+    const change=old?cents(f,'balance')-pocketBalance(g):cents(f,'start');
+    if(change>accessibleSavings())throw Error('Risparmi liberi disponibili: '+money(accessibleSavings())+'.');
+    const updated={...g,monthly:cents(f,'monthly'),name:f.get('name').trim(),target:cents(f,'target'),
+      start:old?g.start:change,balanceAdjustment:(g.balanceAdjustment||0)+(old?change:0),weight:Number(f.get('weight'))};
+    save(validate({...state,goals:put(state.goals,updated),savingsAdjustment:(state.savingsAdjustment||0)-change}),'Pocket salvato.');
+  },old&&!state.moves.some(x=>(x.kind==='save'&&x.category===g.id)||x.spendPocket===g.id)&&!(state.savingBatches||[]).some(b=>b.parts.some(p=>p.id===g.id))?()=>save(validate({...state,goals:state.goals.filter(x=>x.id!==g.id),
+    savingsAdjustment:(state.savingsAdjustment||0)+pocketBalance(g)-(g.reserved||0)}),'Obiettivo eliminato.'):null);
 }
 byId('add').onclick=()=>move();
 function changeMonth(step){
@@ -310,7 +317,7 @@ function assignSavings(){
       const pocket=state.goals.find(g=>g.id===f.get('pocket'));
       if(!pocket)throw Error('Scegli un Pocket.');
       const amount=cents(f,'amount'),release=f.get('direction')==='release';
-      if(amount>(release?(pocket.reserved||0):accessibleSavings()))throw Error('L’importo supera i risparmi disponibili per questa operazione.');
+      if(amount>(release?Math.min(pocket.reserved||0,Math.max(0,pocketBalance(pocket))):accessibleSavings()))throw Error('L’importo supera i risparmi disponibili per questa operazione.');
       scenario=null;
       save(validate({...state,goals:put(state.goals,{...pocket,reserved:(pocket.reserved||0)+(release?-amount:amount)})}),'Risparmi aggiornati.');
     });
