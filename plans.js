@@ -154,7 +154,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
     }
 
 
-    let monthMoves=[],activeMonth="";
+    let monthMoves=[],activeMonth="",savedFromPlan=0;
     const incomeForMonth=()=>state.incomeByMonth?.[activeMonth]??state.income;
     function updateEnvelopeBalances(){
       state.categories.forEach((category,index)=>{
@@ -173,7 +173,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         display.textContent='Residuo del mese: '+formatEuro((Math.round(budget*100)-spent)/100)+' · Speso: '+formatEuro(spent/100);
       });
     }
-    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail.moves;activeMonth=event.detail.month;root.getElementById('incomeInput').value=incomeForMonth();updateCalculationsAndCharts();});
+    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail.moves;activeMonth=event.detail.month;savedFromPlan=event.detail.savedFromPlan;root.getElementById('incomeInput').value=incomeForMonth();updateCalculationsAndCharts();});
     function calculateMetrics() {
       const income = Math.max(0, Number(incomeForMonth()) || 0);
       let totalExpenses = 0;
@@ -191,10 +191,10 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         };
       });
 
-      const surplus = income - totalExpenses;
+      const surplus = income - totalExpenses - savedFromPlan/100;
       const savingsRate = income > 0 ? (surplus / income) * 100 : 0;
       const expensesRatio = income > 0 ? (totalExpenses / income) * 100 : 0;
-      const annualSurplus = surplus * 12;
+      const annualSurplus = (income-totalExpenses) * 12;
 
       return {
         income,
@@ -223,6 +223,8 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
       const annualProjEl = root.getElementById('annualProjectionValue');
       const warningBadge = root.getElementById('budgetWarningBadge');
 
+      const transfer=root.getElementById('save-plan-surplus');
+      if(transfer)transfer.dataset.available=Math.max(0,Math.round(metrics.surplus*100));
       surplusValEl.textContent = formatEuro(metrics.surplus);
       totalExpEl.textContent = formatEuro(metrics.totalExpenses);
       expRatioEl.textContent = `${formatPercent(metrics.expensesRatio)} dell'entrata`;
@@ -274,6 +276,8 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         percentOfIncome: c.percentOfIncome
       }));
 
+      if(savedFromPlan>0)slices.push({id:'saved',label:'Spostato nei risparmi',color:'#806391',
+        amount:savedFromPlan/100,percentOfIncome:metrics.income>0?savedFromPlan/metrics.income:0});
       if (metrics.surplus > 0) {
         slices.push({
           id: 'surplus',
@@ -1721,7 +1725,11 @@ function compactPlan(root,tab){
    const movements=document.createElement('button');
    movements.type='button';movements.className='compact-projection';movements.textContent='Movimenti';
    movements.onclick=()=>document.dispatchEvent(new Event('filo-movements'));
-   hero.append(projection,movements);
+   const transfer=document.createElement('button');
+   transfer.type='button';transfer.id='save-plan-surplus';transfer.className='compact-projection';
+   transfer.textContent='Sposta nei risparmi';
+   transfer.onclick=()=>document.dispatchEvent(new CustomEvent('filo-save-surplus',{detail:Number(transfer.dataset.available)||0}));
+   hero.append(projection,movements,transfer);
    const categoryForm=document.createElement('form');
    categoryForm.className='add-category';
    categoryForm.innerHTML='<label>Nome categoria<input type="text" maxlength="60" required placeholder="Es. Regali"></label><button type="submit">Aggiungi</button>';
@@ -1780,7 +1788,7 @@ function compactPlan(root,tab){
  root.append(style);
 }
 
-return (tab,screen,moves,month)=>{let view=views.get(tab);if(!view){view=document.createElement('section');screen.replaceChildren(view);const root=view.attachShadow({mode:'open'});factories[tab](root);
+return (tab,screen,moves,month,savedFromPlan=0)=>{let view=views.get(tab);if(!view){view=document.createElement('section');screen.replaceChildren(view);const root=view.attachShadow({mode:'open'});factories[tab](root);
  const legacy=root.querySelector('.plan-body header');
  if(legacy){
    const details=document.createElement('details');
@@ -1815,4 +1823,4 @@ return (tab,screen,moves,month)=>{let view=views.get(tab);if(!view){view=documen
  }
  root.append(fields);
  views.set(tab,view);}else if(screen.firstElementChild!==view)screen.replaceChildren(view);if(tab==='reference-pac')window.dispatchEvent(new Event('resize'));
- else view.shadowRoot.dispatchEvent(new CustomEvent('filo-month-moves',{detail:{moves:moves||[],month}}));};})();
+ else view.shadowRoot.dispatchEvent(new CustomEvent('filo-month-moves',{detail:{moves:moves||[],month,savedFromPlan}}));};})();
