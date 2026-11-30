@@ -154,7 +154,8 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
     }
 
 
-    let monthMoves=[];
+    let monthMoves=[],activeMonth="";
+    const incomeForMonth=()=>state.incomeByMonth?.[activeMonth]??state.income;
     function updateEnvelopeBalances(){
       state.categories.forEach((category,index)=>{
         const display=root.querySelector('[data-envelope-balance="'+index+'"]');
@@ -172,9 +173,9 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         display.textContent='Residuo del mese: '+formatEuro((Math.round(budget*100)-spent)/100)+' · Speso: '+formatEuro(spent/100);
       });
     }
-    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail;updateEnvelopeBalances();});
+    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail.moves;activeMonth=event.detail.month;root.getElementById('incomeInput').value=incomeForMonth();updateCalculationsAndCharts();});
     function calculateMetrics() {
-      const income = Math.max(0, Number(state.income) || 0);
+      const income = Math.max(0, Number(incomeForMonth()) || 0);
       let totalExpenses = 0;
 
       const categoryTotals = state.categories.map((cat,index) => {
@@ -620,7 +621,8 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
 
       incomeInput.addEventListener('input', (e) => {
         const val = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0);
-        state.income = val;
+        if(!activeMonth)return;
+        state.incomeByMonth={...state.incomeByMonth,[activeMonth]:val};
         saveState();
         updateCalculationsAndCharts();
       });
@@ -651,7 +653,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
             const imported = JSON.parse(event.target.result);
             if (imported && typeof imported.income === 'number' && Array.isArray(imported.categories)) {
               state = imported;
-              root.getElementById('incomeInput').value = state.income;
+              root.getElementById('incomeInput').value = incomeForMonth();
               saveState();
               renderCategories();
               updateCalculationsAndCharts();
@@ -679,7 +681,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
           // Aggiorna anche il value dell'input entrata nel DOM clonato
           const clonedIncomeInput = docClone.querySelector('#incomeInput');
           if (clonedIncomeInput) {
-            clonedIncomeInput.setAttribute('value', state.income);
+            clonedIncomeInput.setAttribute('value', incomeForMonth());
           }
 
           const fullHtml = '<!DOCTYPE html>\n' + docClone.outerHTML;
@@ -713,7 +715,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
 
       root.getElementById('btnConfirmReset').addEventListener('click', () => {
         state = JSON.parse(JSON.stringify(DEFAULT_STATE));
-        root.getElementById('incomeInput').value = state.income;
+        root.getElementById('incomeInput').value = incomeForMonth();
         saveState();
         renderCategories();
         updateCalculationsAndCharts();
@@ -1760,7 +1762,7 @@ function compactPlan(root,tab){
  root.append(style);
 }
 
-return (tab,screen,moves)=>{let view=views.get(tab);if(!view){view=document.createElement('section');screen.replaceChildren(view);const root=view.attachShadow({mode:'open'});factories[tab](root);
+return (tab,screen,moves,month)=>{let view=views.get(tab);if(!view){view=document.createElement('section');screen.replaceChildren(view);const root=view.attachShadow({mode:'open'});factories[tab](root);
  const legacy=root.querySelector('.plan-body header');
  if(legacy){
    const details=document.createElement('details');
@@ -1794,4 +1796,4 @@ return (tab,screen,moves)=>{let view=views.get(tab);if(!view){view=document.crea
  }
  root.append(fields);
  views.set(tab,view);}else if(screen.firstElementChild!==view)screen.replaceChildren(view);if(tab==='reference-pac')window.dispatchEvent(new Event('resize'));
- else view.shadowRoot.dispatchEvent(new CustomEvent('filo-month-moves',{detail:moves||[]}));};})();
+ else view.shadowRoot.dispatchEvent(new CustomEvent('filo-month-moves',{detail:{moves:moves||[],month}}));};})();
