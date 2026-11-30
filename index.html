@@ -242,13 +242,15 @@ validate=function(data){
   const isDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
   const pending=checked.pendingIncome;
   if(pending!==undefined&&(!Array.isArray(pending)||!pending.every(x=>x&&typeof x.id==='string'&&/^[\w-]+$/.test(x.id)&&typeof x.note==='string'&&x.note.trim()&&x.note.length<=100&&isCash(x.amount)&&x.amount>0&&(x.expected===''||isDate(x.expected)))||new Set(pending.map(x=>x.id)).size!==pending.length))throw Error('Entrate attese non valide.');
+  const adjustment=checked.savingsAdjustment??0;
+  if(!Number.isSafeInteger(adjustment))throw Error('Correzione dei risparmi non valida.');
   const batches=checked.savingBatches||[];
   if(!Array.isArray(batches)||!batches.every(b=>b&&/^\d{4}-(0[1-9]|1[0-2])$/.test(b.month)&&isCash(b.amount)&&b.amount>0&&(b.transfer===undefined||b.transfer===true&&b.free===0)&&isCash(b.free)&&Array.isArray(b.parts)&&b.parts.every(p=>p&&isCash(p.amount)&&p.amount>0&&checked.goals.some(g=>g.id===p.id))&&b.parts.reduce((n,p)=>n+p.amount,b.free)===b.amount))throw Error('Ripartizioni dei risparmi non valide.');
   if(checked.goals.some(g=>g.monthly!==undefined&&!isCash(g.monthly))||(checked.emergency!==undefined&&!isCash(checked.emergency)))throw Error('Quote o fondo di emergenza non validi.');
   const plan=checked.cashPlan;
   if(plan!==undefined&&(!plan||!isDate(plan.payday)||!isCash(plan.balance)||!isCash(plan.committed)))throw Error('Stima dello spendibile non valida.');
   if(checked.goals.some(g=>g.reserved!==undefined&&(!Number.isSafeInteger(g.reserved)||g.reserved<0)) ||
-    checked.goals.reduce((n,g)=>n+(g.reserved||0),0)+(checked.emergency||0)>(checked.opening||0)+batches.reduce((n,b)=>n+(b.transfer?-b.amount:b.free),0))throw Error('Gli importi assegnati superano i risparmi registrati.');
+    checked.goals.reduce((n,g)=>n+(g.reserved||0),0)+(checked.emergency||0)>(checked.opening||0)+adjustment+batches.reduce((n,b)=>n+(b.transfer?-b.amount:b.free),0))throw Error('Gli importi assegnati superano i risparmi registrati.');
   return checked;
 };
 function welcomeName(){
@@ -295,7 +297,7 @@ function tutorial(first=false){
 }
 let scenario=null;
 
-const accessibleSavings=()=>Math.max(0,(state.opening||0)+freeBatches()-(state.emergency||0)-state.goals.reduce((sum,g)=>sum+(g.reserved||0),0));
+const accessibleSavings=()=>Math.max(0,(state.opening||0)+(state.savingsAdjustment||0)+freeBatches()-(state.emergency||0)-state.goals.reduce((sum,g)=>sum+(g.reserved||0),0));
 function assignSavings(){
   const available=accessibleSavings();
   modal('Destina risparmi a un Pocket',
@@ -381,6 +383,18 @@ function splitSavings(amount,month){
   }
   return {month,amount,parts,free};
 }
+const assignedSavings=()=>state.goals.reduce((total,g)=>total+pocketBalance(g),0)+(state.emergency||0);
+function editSavingsTotal(){
+  const total=accessibleSavings()+assignedSavings();
+  modal('Modifica totale risparmi',number('amount','Totale risparmi in euro',Math.max(0,total)/100)+
+    '<p>Già assegnati ai Pocket e al fondo di emergenza: <b>'+money(assignedSavings())+'</b>. La differenza aggiorna i risparmi liberi.</p>',
+    f=>{
+      const amount=cents(f,'amount'),assigned=assignedSavings();
+      if(amount<assigned)throw Error('Il totale deve coprire i '+money(assigned)+' già assegnati.');
+      const adjustment=(state.savingsAdjustment||0)+amount-assigned-accessibleSavings();
+      save(validate({...state,savingsAdjustment:adjustment}),'Totale risparmi aggiornato.');
+    });
+}
 function recordSavings(){
   modal('Aggiungi risparmi',number('amount','Nuovi risparmi in euro','','0.01'),f=>{
     const amount=cents(f,'amount');
@@ -451,7 +465,7 @@ render=function(){
     const assigned=state.goals.reduce((total,g)=>total+pocketBalance(g),0);
     byId('screen').innerHTML='<div class="hero pocket-hero"><small>Totale risparmi</small><strong>'+money(free+assigned+emergency)+'</strong>'+
       row('Risparmi liberi',money(free))+row('Nei Pocket',money(assigned))+row('Fondo di emergenza',money(emergency))+
-      '<div class="actions">'+btn('record-saving','+ Aggiungi risparmi')+
+      '<div class="actions">'+btn('edit-saving-total','Modifica totale')+btn('record-saving','+ Aggiungi risparmi')+
       (free&&state.goals.length?btn('distribute-saving','Ripartisci risparmi liberi'):'')+'</div></div>'+
       '<div class="grid">'+card('I tuoi Pocket',active.map(pocketRow).join('')+
       (completed.length?'<details class="completed-pockets"><summary>Completati ('+completed.length+')</summary>'+completed.map(pocketRow).join('')+'</details>':'')+
@@ -566,6 +580,7 @@ document.addEventListener('click',event=>{
   const action=event.target.closest('[data-action]')?.dataset.action;
     if(action==='record-saving')recordSavings();
   if(action==='distribute-saving')distributeSavings();
+  if(action==='edit-saving-total')editSavingsTotal();
   if(action==='emergency')setEmergency();
   if(action==='cash-plan')cashPlan();
   if(action==='pending'||action?.startsWith('pending:'))pendingIncome(action.split(':')[1]);
