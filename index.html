@@ -478,8 +478,7 @@ render=function(){
       '<div class="grid">'+card('I tuoi Pocket',active.map(pocketRow).join('')+
       (completed.length?'<details class="completed-pockets"><summary>Completati ('+completed.length+')</summary>'+completed.map(pocketRow).join('')+'</details>':'')+
       '<div class="actions">'+btn('goal','＋ Pocket')+(state.goals.length?btn('assign','Destina a un Pocket'):'')+'</div>')+
-      card('Fondo e strumenti','<button class="pocket-row" data-action="emergency"><span><b>Fondo di emergenza</b><small>'+money(state.emergency||0)+'</small></span><span aria-hidden="true">›</span></button>'+
-      '<div class="actions">'+btn('setup','Risparmi iniziali')+' '+btn('open-tools','Strumenti')+' '+btn('open-sim','Proiezioni')+'</div>')+'</div>';
+      card('Fondo di emergenza','<button class="pocket-row" data-action="emergency"><span><b>Fondo di emergenza</b><small>'+money(state.emergency||0)+'</small></span><span aria-hidden="true">›</span></button>')+'</div>';
     return;
   }
   if(tab==='home'){
