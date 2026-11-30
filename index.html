@@ -33,7 +33,7 @@ function validate(data) {
     !data.rules.every(x=>x && label(x.name) && cash(x.amount)) || !unique(data.rules,'name') ||
     !data.goals.every(x=>x && label(x.name) && label(x.id) && cash(x.target) && x.target>0 && cash(x.start) && Number.isInteger(x.weight) && x.weight>=1 && x.weight<=100) || !unique(data.goals,'id') ||
     !data.moves.every(x=>x && label(x.id) && day(x.date) && cash(x.amount) && x.amount>0 && label(x.note) && ['in','out','save'].includes(x.kind) && typeof x.extra==='boolean' &&
-     (x.kind==='save' ? data.goals.some(g=>g.id===x.category) : label(x.category))) || !unique(data.moves,'id')) throw Error('Formato del backup non valido.');
+     (x.kind==='save' ? data.goals.some(g=>g.id===x.category) : label(x.category)) && (!x.spendPocket || (x.kind==='out' && data.goals.some(g=>g.id===x.spendPocket)))) || !unique(data.moves,'id')) throw Error('Formato del backup non valido.');
   return data;
 }
 function convertPlan(old) {
@@ -75,7 +75,7 @@ function history() {
   return '<div class="bars">'+months.map(m=>'<div class="monthbar" title="'+escape(m.name+' · entrate '+money(m.income)+' · spese '+money(m.out))+'"><div class="pair"><i style="height:'+m.income/max*100+'%"></i><i style="height:'+m.out/max*100+'%"></i></div>'+escape(m.name)+'</div>').join('')+'</div><small>Verde · entrate &nbsp; Ambra · spese</small>'+ '<details><summary>Valori mensili</summary>'+months.map(m=>row(escape(m.name),money(m.income)+' / '+money(m.out))).join('')+'</details>';
 }
 function moveRows(list) {
-  return list.map(x=>row('<b>'+escape(x.note)+'</b><small>'+escape(x.date.split('-').reverse().join('/')+' · '+(x.kind==='save'?(state.goals.find(g=>g.id===x.category)?.name||'Risparmi'):x.category)+(x.extra?' · Extra':''))+'</small>',(x.kind==='in'?'+':'−')+money(x.amount)+' '+btn('move:'+escape(x.id),'Modifica'))).join('') || '<p class="muted">Nessun movimento per questa selezione.</p>';
+  return list.map(x=>row('<b>'+escape(x.note)+'</b><small>'+escape(x.date.split('-').reverse().join('/')+' · '+(x.kind==='save'?(state.goals.find(g=>g.id===x.category)?.name||'Risparmi'):x.category)+(x.spendPocket?' · Pocket '+(state.goals.find(g=>g.id===x.spendPocket)?.name||''):'')+(x.extra?' · Extra':''))+'</small>',(x.kind==='in'?'+':'−')+money(x.amount)+' '+btn('move:'+escape(x.id),'Modifica'))).join('') || '<p class="muted">Nessun movimento per questa selezione.</p>';
 }
 function render() {
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.tab===tab)));
@@ -129,12 +129,19 @@ function move(id,kind='out') {
     (salary?'<input type="hidden" name="kind" value="in">':'<label>Tipo<select name="kind">'+options.map(([v,l])=>'<option value="'+v+'" '+(item.kind===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>')+
     field('date','Data','date',item.date,'required')+number('amount','Importo in euro',item.amount?item.amount/100:'','0.01')+
     field('note','Descrizione','text',item.note,'required maxlength="100"')+
-    '<div id="expenseFields">'+field('category','Categoria','text',item.kind==='out'?item.category:'','maxlength="100" list="categories"')+
+    '<div id="expenseFields"><label>Pocket da cui scalare<select name="spendPocket"><option value="">Nessun Pocket</option>'+state.goals.map(g=>'<option value="'+escape(g.id)+'"'+(item.spendPocket===g.id?' selected':'')+'>'+escape(g.name)+' · '+money(pocketBalance(g))+'</option>').join('')+'</select></label>'+field('category','Categoria','text',item.kind==='out'?item.category:'','maxlength="100" list="categories"')+
     '<datalist id="categories">'+[...state.rules,...personalChoices().map(c=>({name:c.label}))].map(r=>'<option value="'+escape(r.name)+'">').join('')+'</datalist><label><span><input name="extra" type="checkbox" '+(item.extra?'checked':'')+'> Spesa extra</span></label></div>',
     f=>{const kind=f.get('kind'), newDate=f.get('date');const x={...item,kind,date:newDate,amount:cents(f,'amount'),note:f.get('note').trim(),category:kind==='save'?item.category:kind==='in'?'Entrate':f.get('category').trim()||'Altro',extra:kind==='out'&&f.has('extra')};const name=x.category.toLowerCase(),choices=personalChoices();
       const selected=choices.find(c=>c.label.toLowerCase()===name)||choices.find(c=>c.item&&c.label.split(' (')[0].toLowerCase()===name);
       x.personalCategoryId=kind==='out'?(selected?.category.id||(x.category===old?.category?old.personalCategoryId:undefined)):undefined;
-      x.personalItemId=kind==='out'?(selected?.item?.id||(!selected&&x.category===old?.category?old.personalItemId:undefined)):undefined;const next=validate({...state,moves:put(state.moves,x)});byId('period').value=newDate.slice(0,7);save(next,'Movimento salvato.');},
+      x.personalItemId=kind==='out'?(selected?.item?.id||(!selected&&x.category===old?.category?old.personalItemId:undefined)):undefined;x.spendPocket=kind==='out'?String(f.get('spendPocket')||''):undefined;
+      if(x.spendPocket){
+        const pocket=state.goals.find(g=>g.id===x.spendPocket);
+        if(!pocket)throw Error('Scegli un Pocket esistente.');
+        const previous=old?.kind==='out'&&old.spendPocket===pocket.id?old.amount:0;
+        if(x.amount>pocketBalance(pocket)+previous)throw Error('Saldo insufficiente in questo Pocket.');
+      }
+      const next=validate({...state,moves:put(state.moves,x)});byId('period').value=newDate.slice(0,7);save(next,'Movimento salvato.');},
     old?()=>save({...state,moves:state.moves.filter(x=>x.id!==id)},'Movimento eliminato.'):null);
   const select=byId('form').elements.kind;
   if(item.kind==='save') select.querySelectorAll('option').forEach(o=>o.disabled=o.value!=='save');
@@ -151,7 +158,7 @@ function rule(index) {
 }
 function goal(id) {
   const old=state.goals.find(g=>g.id===id), g=old||{id:uid(),name:'',target:0,start:0,weight:1};
-  modal(old?'Modifica Pocket':'Nuovo Pocket',field('name','Nome','text',g.name,'required maxlength="100"')+number('target','Traguardo in euro',g.target?g.target/100:'','0.01')+number('start','Già da parte prima di Filo',g.start/100)+number('monthly','Quota mensile in euro',(g.monthly||0)/100)+number('weight','Priorità (più alta = prima)',g.weight,'1','1','100'),f=>save(validate({...state,goals:put(state.goals,{...g,monthly:cents(f,'monthly'),name:f.get('name').trim(),target:cents(f,'target'),start:cents(f,'start'),weight:Number(f.get('weight'))})}),'Obiettivo salvato.'),old&&!state.moves.some(x=>x.kind==='save'&&x.category===g.id)&&!(state.savingBatches||[]).some(b=>b.parts.some(p=>p.id===g.id))?()=>save({...state,goals:state.goals.filter(x=>x.id!==g.id)},'Obiettivo eliminato.'):null);
+  modal(old?'Modifica Pocket':'Nuovo Pocket',field('name','Nome','text',g.name,'required maxlength="100"')+number('target','Traguardo in euro',g.target?g.target/100:'','0.01')+number('start','Già da parte prima di Filo',g.start/100)+number('monthly','Quota mensile in euro',(g.monthly||0)/100)+number('weight','Priorità (più alta = prima)',g.weight,'1','1','100'),f=>save(validate({...state,goals:put(state.goals,{...g,monthly:cents(f,'monthly'),name:f.get('name').trim(),target:cents(f,'target'),start:cents(f,'start'),weight:Number(f.get('weight'))})}),'Obiettivo salvato.'),old&&!state.moves.some(x=>(x.kind==='save'&&x.category===g.id)||x.spendPocket===g.id)&&!(state.savingBatches||[]).some(b=>b.parts.some(p=>p.id===g.id))?()=>save({...state,goals:state.goals.filter(x=>x.id!==g.id)},'Obiettivo eliminato.'):null);
 }
 byId('add').onclick=()=>move();
 byId('period').onchange=render;
@@ -343,7 +350,7 @@ function pendingIncome(id,collect=false){
 }
 
 function pocketBalance(g){
-  return g.start+(g.reserved||0)+sum(state.moves.filter(x=>x.category===g.id),'save')+
+  return g.start+(g.reserved||0)+sum(state.moves.filter(x=>x.category===g.id),'save')-sum(state.moves.filter(x=>x.spendPocket===g.id),'out')+
     (state.savingBatches||[]).reduce((n,b)=>n+b.parts.filter(p=>p.id===g.id).reduce((total,p)=>total+p.amount,0),0);
 }
 function splitSavings(amount,month){
@@ -389,7 +396,7 @@ render=function(){
   if(isPlan){
     document.querySelectorAll('[data-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.tab===tab)));
     byId('title').textContent=tab==='reference-budget'?'Piano personale':'Piano PAC';
-    window.showFiloPlan(tab,byId('screen'),monthList().filter(move=>move.kind==='out'));
+    window.showFiloPlan(tab,byId('screen'),monthList().filter(move=>move.kind==='out'&&!move.spendPocket));
     return;
   }
   baseRender();
