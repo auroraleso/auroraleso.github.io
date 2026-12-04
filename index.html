@@ -298,10 +298,11 @@ function welcomeName(){
 }
 function tutorial(first=false){
   const pages=[
-    ['Imposta il budget','Apri una categoria per rinominarla o impostare il budget. Con un budget di 100 € e 30 € avanzati, Filo propone di ricaricarne 70.'],
-    ['Registra entrate e spese','Quando ricevi lo stipendio, registralo da Panoramica. Usa + Movimento per le spese e gli extra.'],
-    ['Crea i tuoi Pocket','Dai un nome ai tuoi obiettivi e assegna loro parte dei risparmi, per esempio per un viaggio o un matrimonio.'],
-    ['Prova una simulazione','In Budget puoi aggiungere rate, bollo e PAC. In Simulazioni vedi il saldo previsto mese per mese.']
+    ['Imposta il Piano personale','Inserisci lo stipendio del mese, poi apri le categorie per definire i budget. Se ti sono avanzati 30 € su un budget di 100 €, te ne bastano 70 € per ricaricarlo.'],
+    ['Registra quello che entra e quello che spendi','Usa + Movimento per registrare lo stipendio ricevuto o una spesa. Per rimborsi e incassi futuri, apri Spendibile ed entrate previste.'],
+    ['Organizza i risparmi','In Pocket virtuali, Modifica totale ti permette di impostare il saldo reale. Sposta una parte dei risparmi liberi nei Pocket o nel fondo di emergenza.'],
+    ['Decidi cosa fare con l’avanzo','Da Piano personale, scegli Chiudi il mese. Decidi quanto mettere nei risparmi e Filo riporta il resto nel budget del mese successivo.'],
+    ['Guarda avanti','Dal Piano personale apri Proiezioni per esplorare scenari diversi. In Piano PAC puoi gestire il tuo piano di accumulo.']
   ];
   const dialog=byId('dialog');
   let index=0;
@@ -316,7 +317,7 @@ function tutorial(first=false){
     byId('tour-title').textContent=pages[index][0];
     byId('tour-description').textContent=pages[index][1];
     byId('tour-back').hidden=index===0;
-    byId('form').querySelector('.modal-footer .primary').textContent=index<pages.length-1?'Avanti':first?'Configura Filo':'Fatto';
+    byId('form').querySelector('.modal-footer .primary').textContent=index<pages.length-1?'Avanti':first&&!state.welcomed?'Configura Filo':'Fatto';
   }
   modal(first&&state.profile?'Ciao, '+escape(state.profile)+'!':'Scopri Filo','<section class="tour-panel"><small id="tour-step"></small><h3 id="tour-title"></h3><p id="tour-description"></p></section><div><button type="button" id="tour-back">Indietro</button></div>',
     ()=>{if(index===pages.length-1)finish();else{index++;show();}return false;});
@@ -729,7 +730,7 @@ document.addEventListener('click',event=>{
   if(action==='reset-sim'){scenario=simDefaults();render();}
 });
 render();
-if(!state.welcomed&&!state.tutorialSeen){if(state.profile)tutorial(true);else welcomeName();} else if(!state.welcomed)setup();
+if(!state.tutorialSeen){if(state.profile||state.welcomed)tutorial(true);else welcomeName();} else if(!state.welcomed)setup();
 
 </script><script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
