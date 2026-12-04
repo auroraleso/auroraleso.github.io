@@ -347,18 +347,18 @@ function cashOverview(){
   return '<div class="grid">'+spendable+waiting+'</div>';
 }
 function saveFromCurrentAccount(){
-  const cash=state.cashPlan;
+  const month=period(),cash=state.cashPlan;
   const current=cash&&cash.payday>=date();
   const available=current?Math.max(0,cash.balance-cash.committed):1e11;
   modal('Dal conto ai risparmi',
-    '<p class="muted">Registra soldi che hai già sul conto. L’importo entra nei risparmi liberi di Filo.</p>'+
+    '<p class="muted">Registra soldi che hai già sul conto. L’importo viene scalato dal Piano personale del mese selezionato e aggiunto ai risparmi liberi.</p>'+
     (current?row('Spendibile prima dello stipendio',money(available)):'')+
     (available>0?number('amount','Importo da accantonare','','0.01','0.01',available/100):
       '<p>La stima attuale non lascia somme disponibili dopo le spese da pagare.</p>'),f=>{
       if(!available)return;
       const amount=cents(f,'amount');
       if(!Number.isSafeInteger(amount)||amount<1||amount>available)throw Error('Controlla l’importo disponibile.');
-      const batch={month:date().slice(0,7),amount,parts:[],free:amount};
+      const batch={month,amount,parts:[],free:amount,fromPlan:true};
       const next={...state,savingBatches:[...(state.savingBatches||[]),batch]};
       if(current)next.cashPlan={...cash,balance:cash.balance-amount};
       save(validate(next),'Importo accantonato nei risparmi liberi.');
