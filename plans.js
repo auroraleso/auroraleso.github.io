@@ -154,7 +154,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
     }
 
 
-    let monthMoves=[],activeMonth="",savedFromPlan=0;
+    let monthMoves=[],activeMonth="",savedFromPlan=0,carry={incoming:0,outgoing:0};
     const incomeForMonth=()=>state.incomeByMonth?.[activeMonth]??state.income;
     function updateEnvelopeBalances(){
       state.categories.forEach((category,index)=>{
@@ -173,7 +173,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         display.textContent='Residuo del mese: '+formatEuro((Math.round(budget*100)-spent)/100)+' · Speso: '+formatEuro(spent/100);
       });
     }
-    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail.moves;activeMonth=event.detail.month;savedFromPlan=event.detail.savedFromPlan;root.getElementById('incomeInput').value=incomeForMonth();updateCalculationsAndCharts();});
+    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail.moves;activeMonth=event.detail.month;savedFromPlan=event.detail.savedFromPlan;carry=event.detail.carry;root.getElementById('incomeInput').value=incomeForMonth();updateCalculationsAndCharts();});
     function calculateMetrics() {
       const income = Math.max(0, Number(incomeForMonth()) || 0);
       let totalExpenses = 0;
@@ -191,7 +191,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         };
       });
 
-      const surplus = income - totalExpenses - savedFromPlan/100;
+      const surplus = income - totalExpenses + (carry.incoming-carry.outgoing-savedFromPlan)/100;
       const savingsRate = income > 0 ? (surplus / income) * 100 : 0;
       const expensesRatio = income > 0 ? (totalExpenses / income) * 100 : 0;
       const annualSurplus = (income-totalExpenses) * 12;
@@ -223,6 +223,14 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
       const annualProjEl = root.getElementById('annualProjectionValue');
       const warningBadge = root.getElementById('budgetWarningBadge');
 
+      const carryLine=root.getElementById('month-carry');
+      if(carryLine){
+        carryLine.hidden=!carry.incoming&&!carry.outgoing;
+        carryLine.textContent=[
+          carry.incoming?'Dal mese precedente: '+formatEuro(carry.incoming/100):'',
+          carry.outgoing?'Al mese successivo: '+formatEuro(carry.outgoing/100):''
+        ].filter(Boolean).join(' · ');
+      }
       const transfer=root.getElementById('save-plan-surplus');
       if(transfer)transfer.dataset.available=Math.max(0,Math.round(metrics.surplus*100));
       surplusValEl.textContent = formatEuro(metrics.surplus);
@@ -276,6 +284,8 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         percentOfIncome: c.percentOfIncome
       }));
 
+      if(carry.outgoing>0)slices.push({id:'carry-out',label:'Al mese successivo',color:'#b9854e',
+        amount:carry.outgoing/100,percentOfIncome:metrics.income>0?carry.outgoing/metrics.income:0});
       if(savedFromPlan>0)slices.push({id:'saved',label:'Spostato nei risparmi',color:'#806391',
         amount:savedFromPlan/100,percentOfIncome:metrics.income>0?savedFromPlan/metrics.income:0});
       if (metrics.surplus > 0) {
@@ -1730,6 +1740,9 @@ function compactPlan(root,tab){
    transfer.textContent='Chiudi il mese';
    transfer.onclick=()=>document.dispatchEvent(new CustomEvent('filo-save-surplus',{detail:Number(transfer.dataset.available)||0}));
    hero.append(projection,movements,transfer);
+   const carryLine=document.createElement('small');
+   carryLine.id='month-carry';carryLine.style.cssText='grid-column:1/-1;flex-basis:100%';
+   carryLine.hidden=true;hero.append(carryLine);
    const categoryForm=document.createElement('form');
    categoryForm.className='add-category';
    categoryForm.innerHTML='<label>Nome categoria<input type="text" maxlength="60" required placeholder="Es. Regali"></label><button type="submit">Aggiungi</button>';
@@ -1788,7 +1801,7 @@ function compactPlan(root,tab){
  root.append(style);
 }
 
-return (tab,screen,moves,month,savedFromPlan=0)=>{let view=views.get(tab);if(!view){view=document.createElement('section');screen.replaceChildren(view);const root=view.attachShadow({mode:'open'});factories[tab](root);
+return (tab,screen,moves,month,savedFromPlan=0,carry={incoming:0,outgoing:0})=>{let view=views.get(tab);if(!view){view=document.createElement('section');screen.replaceChildren(view);const root=view.attachShadow({mode:'open'});factories[tab](root);
  const legacy=root.querySelector('.plan-body header');
  if(legacy){
    const details=document.createElement('details');
@@ -1824,4 +1837,4 @@ return (tab,screen,moves,month,savedFromPlan=0)=>{let view=views.get(tab);if(!vi
  }
  root.append(fields);
  views.set(tab,view);}else if(view.parentElement!==screen)screen.replaceChildren(view);if(tab==='reference-pac')window.dispatchEvent(new Event('resize'));
- else view.shadowRoot.dispatchEvent(new CustomEvent('filo-month-moves',{detail:{moves:moves||[],month,savedFromPlan}}));};})();
+ else view.shadowRoot.dispatchEvent(new CustomEvent('filo-month-moves',{detail:{moves:moves||[],month,savedFromPlan,carry}}));};})();

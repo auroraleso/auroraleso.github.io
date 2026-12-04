@@ -18,7 +18,7 @@ main>header{position:static}.pocket-row{display:grid;grid-template-columns:minma
   .pocket-hero .actions [data-action="distribute-saving"]{grid-column:1/-1}
   #screen .card h2{margin-bottom:10px}
 }
-</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary">＋ Movimento</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=44"></script><script>
+</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary">＋ Movimento</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=45"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'filo-bilancio-v1';
 const money = cents => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(cents / 100);
@@ -271,6 +271,9 @@ validate=function(data){
   const accounts=checked.savingsAccounts;
   if(accounts!==undefined&&(!Array.isArray(accounts)||!accounts.every(a=>a&&typeof a.id==='string'&&/^[\w-]+$/.test(a.id)&&typeof a.name==='string'&&a.name.trim()&&a.name.length<=60&&isCash(a.amount))||new Set(accounts.map(a=>a.id)).size!==accounts.length))throw Error('Conti non validi.');
   if(checked.goals.some(g=>g.deadline&&(!isDate(g.deadline))))throw Error('Scadenza Pocket non valida.');
+  const closings=checked.monthClosings;
+  if(closings!==undefined&&(!closings||typeof closings!=='object'||Array.isArray(closings)||
+    !Object.entries(closings).every(([month,amount])=>/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&isCash(amount))))throw Error('Chiusure mensili non valide.');
   const batches=checked.savingBatches||[];
   if(!Array.isArray(batches)||!batches.every(b=>b&&/^\d{4}-(0[1-9]|1[0-2])$/.test(b.month)&&isCash(b.amount)&&b.amount>0&&(b.transfer===undefined||b.transfer===true&&b.free===0)&&isCash(b.free)&&Array.isArray(b.parts)&&b.parts.every(p=>p&&isCash(p.amount)&&p.amount>0&&checked.goals.some(g=>g.id===p.id))&&b.parts.reduce((n,p)=>n+p.amount,b.free)===b.amount))throw Error('Ripartizioni dei risparmi non valide.');
   if(checked.goals.some(g=>g.balanceAdjustment!==undefined&&!Number.isSafeInteger(g.balanceAdjustment)))throw Error("Correzione del saldo Pocket non valida.");
@@ -485,28 +488,39 @@ document.addEventListener('filo-delete-category',({detail})=>{
   byId('category-delete-copy').textContent='Eliminerai la scheda '+detail.label+' con il suo budget e le sue voci. I movimenti registrati resteranno nello storico.';
 });
 document.addEventListener('filo-movements',()=>{tab='moves';render();});
+function adjacentMonth(month,step){
+  const [year,index]=month.split('-').map(Number);
+  const shifted=new Date(Date.UTC(year,index-1+step,1));
+  return shifted.toISOString().slice(0,7);
+}
 document.addEventListener('filo-save-surplus',({detail:available})=>{
-  const month=period();
-  if(!available){
-    modal('Chiudi il mese','<p>Per questo mese non hai avanzo libero da spostare.</p>',()=>{},undefined,'OK');
+  const month=period(),closings=state.monthClosings||{};
+  if(Object.hasOwn(closings,month)||!available){
+    modal('Chiudi il mese',Object.hasOwn(closings,month)?
+      '<p>Questo mese è già stato chiuso.</p>':'<p>Per questo mese non hai avanzo libero da spostare.</p>',()=>{},undefined,'OK');
     return;
   }
+  const next=adjacentMonth(month,1);
+  const nextLabel=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(next+'-01T00:00:00Z'));
   modal('Chiudi il mese',
-    '<p>Avanzo libero del mese: <b>'+money(available)+'</b>. La cifra entrerà nei risparmi liberi.</p>'+
-    number('amount','Quanto vuoi accantonare?',available/100,'0.01','0.01',available/100)+
+    '<p>Avanzo libero del mese: <b>'+money(available)+'</b>.</p>'+
+    number('amount','Quanto vuoi mettere nei risparmi?',0,'0','0.01',available/100)+
     '<p id="close-month-preview" aria-live="polite"></p>',f=>{
+      if(Object.hasOwn(state.monthClosings||{},month))throw Error('Questo mese è già stato chiuso.');
       const amount=cents(f,'amount');
-      if(amount<1||amount>available)throw Error('Inserisci una cifra entro l’avanzo disponibile.');
+      if(!Number.isSafeInteger(amount)||amount<0||amount>available)throw Error('Inserisci una cifra entro l’avanzo disponibile.');
+      const batches=state.savingBatches||[];
       const batch={month,amount,parts:[],free:amount,fromPlan:true};
-      save(validate({...state,savingBatches:[...(state.savingBatches||[]),batch]}),'Importo spostato nei risparmi.');
-    },undefined,'Accantona');
-  const amountInput=byId('form').elements.amount;
+      save(validate({...state,savingBatches:amount?[...batches,batch]:batches,
+        monthClosings:{...state.monthClosings,[month]:available-amount}}),'Mese chiuso.');
+    },undefined,'Chiudi il mese');
+  const input=byId('form').elements.amount;
   const preview=()=>{
-    const amount=Math.round(amountInput.valueAsNumber*100);
-    byId('close-month-preview').textContent=amountInput.validity.valid?
-      'Nel budget rimangono '+money(available-amount)+'. Risparmi liberi dopo: '+money(accessibleSavings()+amount)+'.':'';
+    const amount=Math.round(input.valueAsNumber*100);
+    byId('close-month-preview').textContent=input.validity.valid?
+      money(amount)+' nei risparmi. '+money(available-amount)+' disponibili a '+nextLabel+'.':'';
   };
-  amountInput.addEventListener('input',preview);
+  input.addEventListener('input',preview);
   preview();
 });
 document.addEventListener('filo-projections',()=>{tab='sim';render();});
@@ -546,7 +560,7 @@ render=function(){
   if(isPlan){
     document.querySelectorAll('[data-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.tab===tab)));
     byId('title').textContent=tab==='reference-budget'?'Piano personale':'Piano PAC';
-    window.showFiloPlan(tab,byId('screen'),monthList().filter(move=>move.kind==='out'&&!move.spendPocket),period(),(state.savingBatches||[]).filter(b=>b.fromPlan===true&&b.month===period()).reduce((total,b)=>total+b.amount,0));
+    window.showFiloPlan(tab,byId('screen'),monthList().filter(move=>move.kind==='out'&&!move.spendPocket),period(),(state.savingBatches||[]).filter(b=>b.fromPlan===true&&b.month===period()).reduce((total,b)=>total+b.amount,0),{incoming:state.monthClosings?.[adjacentMonth(period(),-1)]||0,outgoing:state.monthClosings?.[period()]||0});
     if(tab==='reference-budget'){
             const screen=byId('screen');
       const wasOpen=screen.querySelector('#cash-overview')?.open;
