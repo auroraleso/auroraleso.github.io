@@ -592,7 +592,7 @@ render=function(){
       (suggested?row('Quote suggerite complessive al mese',money(suggested)):'')+
       (completed.length?'<details class="completed-pockets"><summary>Completati ('+completed.length+')</summary>'+completed.map(pocketRow).join('')+'</details>':'')+
       '<div class="actions">'+btn('goal','＋ Pocket')+(state.goals.length?btn('assign','Destina a un Pocket'):'')+'</div>')+
-      card('Fondo di emergenza','<button class="pocket-row" data-action="emergency"><span><b>Fondo di emergenza</b><small>'+money(state.emergency||0)+'</small></span><span aria-hidden="true">›</span></button>')+'</div>'+savingsAccounts();
+      card('Fondo di emergenza','<button class="pocket-row" data-action="emergency"><span><b>Fondo di emergenza</b><small>'+money(state.emergency||0)+'</small></span><span aria-hidden="true">›</span></button>')+'</div>'+savingsAccounts()+'<div class="actions">'+btn('export','Scarica backup Pocket (JSON)')+'</div>';
     return;
   }
   if(tab==='home'){
