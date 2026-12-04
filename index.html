@@ -338,13 +338,31 @@ function cashOverview(){
       row('Saldo libero indicato',money(plan.balance))+row('Da pagare prima dello stipendio',money(plan.committed)):
       '<p class="muted">'+(plan?'Aggiorna il saldo e la data del prossimo stipendio.':'Indica quanto hai a disposizione e quanto devi ancora pagare.')+'</p>')+
     '<p class="muted">Stima basata sul saldo che inserisci. Escludi i Pocket, poi sottrai solo le spese ancora da pagare.</p>'+
-    '<div class="actions">'+btn('cash-plan',plan?'Aggiorna la stima':'Calcola lo spendibile','primary')+'</div>');
+    '<div class="actions">'+btn('cash-plan',plan?'Aggiorna la stima':'Calcola lo spendibile','primary')+btn('save-from-account','Dal conto ai risparmi')+'</div>');
   const waiting=card('Entrate in attesa',
     row('Totale atteso','<b>'+money(total)+'</b>')+
     (pending.map(x=>row('<b>'+escape(x.note)+'</b><small>'+money(x.amount)+(x.expected?' · '+escape(x.expected.split('-').reverse().join('/')):' · Data da definire')+'</small>',
       btn('collect:'+escape(x.id),'Incassato','primary')+' '+btn('pending:'+escape(x.id),'Modifica'))).join('')||'<p class="muted">Aggiungi un rimborso, una ripetizione o un conguaglio in arrivo.</p>')+
     '<div class="actions">'+btn('pending','＋ Entrata attesa')+'</div>');
   return '<div class="grid">'+spendable+waiting+'</div>';
+}
+function saveFromCurrentAccount(){
+  const cash=state.cashPlan;
+  const current=cash&&cash.payday>=date();
+  const available=current?Math.max(0,cash.balance-cash.committed):1e11;
+  modal('Dal conto ai risparmi',
+    '<p class="muted">Registra soldi che hai già sul conto. L’importo entra nei risparmi liberi di Filo.</p>'+
+    (current?row('Spendibile prima dello stipendio',money(available)):'')+
+    (available>0?number('amount','Importo da accantonare','','0.01','0.01',available/100):
+      '<p>La stima attuale non lascia somme disponibili dopo le spese da pagare.</p>'),f=>{
+      if(!available)return;
+      const amount=cents(f,'amount');
+      if(!Number.isSafeInteger(amount)||amount<1||amount>available)throw Error('Controlla l’importo disponibile.');
+      const batch={month:date().slice(0,7),amount,parts:[],free:amount};
+      const next={...state,savingBatches:[...(state.savingBatches||[]),batch]};
+      if(current)next.cashPlan={...cash,balance:cash.balance-amount};
+      save(validate(next),'Importo accantonato nei risparmi liberi.');
+    },undefined,available?'Accantona':'OK');
 }
 function cashPlan(){
   const plan=state.cashPlan;
@@ -536,7 +554,7 @@ render=function(){
     const assigned=state.goals.reduce((total,g)=>total+pocketBalance(g),0);
     byId('screen').innerHTML='<div class="hero pocket-hero"><small>Totale risparmi</small><strong>'+money(free+assigned+emergency)+'</strong>'+
       row('Risparmi liberi',money(free))+row('Nei Pocket',money(assigned))+row('Fondo di emergenza',money(emergency))+
-      '<div class="actions">'+btn('edit-saving-total','Modifica totale')+btn('record-saving','+ Aggiungi risparmi')+
+      '<div class="actions">'+btn('edit-saving-total','Modifica totale')+btn('record-saving','+ Aggiungi risparmi')+btn('save-from-account','Dal conto ai risparmi')+
       (free&&state.goals.length?btn('distribute-saving','Ripartisci risparmi liberi'):'')+'</div></div>'+
       '<div class="grid">'+card('I tuoi Pocket',active.map(pocketRow).join('')+
       (suggested?row('Quote suggerite complessive al mese',money(suggested)):'')+
@@ -659,6 +677,7 @@ document.addEventListener('click',event=>{
   if(action==='emergency')setEmergency();
   if(action==='savings-account'||action?.startsWith('savings-account:'))editSavingsAccount(action.split(':')[1]);
   if(action==='cash-plan')cashPlan();
+  if(action==='save-from-account')saveFromCurrentAccount();
   if(action==='pending'||action?.startsWith('pending:'))pendingIncome(action.split(':')[1]);
   if(action?.startsWith('collect:'))pendingIncome(action.split(':')[1],true);
   if(action?.startsWith('open-')){tab=({sim:'sim',budget:'reference-budget',tools:'home',moves:'moves',plan:'plan',data:'data'})[action.slice(5)]||'goals';render();} if(action==='setup')setup(); if(action==='tutorial')tutorial(); if(action==='assign')assignSavings();
