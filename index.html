@@ -18,7 +18,7 @@ main>header{position:static}.pocket-row{display:grid;grid-template-columns:minma
   .pocket-hero .actions [data-action="distribute-saving"]{grid-column:1/-1}
   #screen .card h2{margin-bottom:10px}
 }
-.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}.trend-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.trend-month{display:grid;justify-items:center;gap:6px;padding:4px 1px;font-size:clamp(10px,2.4vw,13px);line-height:1.15;min-width:0}.trend-month[aria-pressed=true]{border-color:#3e7257;background:#eff5ec}.trend-pair{display:flex;align-items:end;justify-content:center;gap:3px;height:85px;width:100%}.trend-pair i{width:26%;border-radius:4px 4px 0 0;background:#387957}.trend-pair i+i{background:#b3604d}.trend-key{display:flex;gap:16px;font-size:.85rem}.trend-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:#387957}.trend-key span+span:before{background:#b3604d}.form textarea{display:block;width:100%;min-height:110px;resize:vertical;font:inherit;color:inherit;padding:12px;border:1px solid #cad7cc;border-radius:12px;background:#f8faf6}.budget-proposal{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;padding:12px;margin:0 0 8px;border:1px solid #d5e0d6;border-radius:12px;min-width:0}.budget-proposal>label:first-child,.budget-proposal>.budget-destination{grid-column:1/-1}.closing-figures{background:#edf4ec;padding:4px 12px;border-radius:12px}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=57"></script><script>
+.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}.trend-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.trend-month{display:grid;justify-items:center;gap:6px;padding:4px 1px;font-size:clamp(10px,2.4vw,13px);line-height:1.15;min-width:0}.trend-month[aria-pressed=true]{border-color:#3e7257;background:#eff5ec}.trend-pair{display:flex;align-items:end;justify-content:center;gap:3px;height:85px;width:100%}.trend-pair i{width:26%;border-radius:4px 4px 0 0;background:#387957}.trend-pair i+i{background:#b3604d}.trend-key{display:flex;gap:16px;font-size:.85rem}.trend-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:#387957}.trend-key span+span:before{background:#b3604d}.form textarea{display:block;width:100%;min-height:110px;resize:vertical;font:inherit;color:inherit;padding:12px;border:1px solid #cad7cc;border-radius:12px;background:#f8faf6}.budget-proposal{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;padding:12px;margin:0 0 8px;border:1px solid #d5e0d6;border-radius:12px;min-width:0}.budget-proposal>label:first-child,.budget-proposal>.budget-destination{grid-column:1/-1}.closing-figures{background:#edf4ec;padding:4px 12px;border-radius:12px}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=58"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'filo-bilancio-v1';
 const money = cents => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(cents / 100);
@@ -421,16 +421,46 @@ function cashOverview(){
   return waiting+'<details class="completed-pockets"><summary>Stima fino allo stipendio</summary>'+spendable+'</details>';
 }
 
+
+function italianBudgetNumber(value){
+  const token=value.toLocaleLowerCase('it-IT').trim();
+  if(/^\d+(?:[,.]\d{1,2})?$/.test(token))return Number(token.replace(',','.'));
+  const units=['zero','uno','due','tre','quattro','cinque','sei','sette','otto','nove','dieci','undici','dodici','tredici','quattordici','quindici','sedici','diciassette','diciotto','diciannove'];
+  const unit=units.indexOf(token);
+  if(unit>=0)return unit;
+  if(token==='una'||token==='un')return 1;
+  if(token==='cento')return 100;
+  const tens=['venti','trenta','quaranta','cinquanta','sessanta','settanta','ottanta','novanta'];
+  for(const [index,ten] of tens.entries()){
+    if(token===ten)return (index+2)*10;
+    for(let i=1;i<10;i++){
+      const prefix=i===1||i===8?ten.slice(0,-1):ten;
+      if(token.replace(/é$/,'e')===prefix+units[i])return (index+2)*10+i;
+    }
+  }
+  return NaN;
+}
 function budgetSuggestions(text){
   const moneyPattern='(?:\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:[,.]\\d{1,2})?)';
   const start=new RegExp('^(?:€\\s*)?('+moneyPattern+')\\s*(?:€|euro\\b)?\\s*(?:per\\s+|di\\s+)?(.+)$','i');
   const end=new RegExp('^(.+?)(?:\\s*[:=]\\s*|\\s+)(?:€\\s*)?('+moneyPattern+')\\s*(?:€|euro\\b)?$','i');
   const proposals=[], unread=[];
   const cleaned=text.replace(/\b(?:io\s+)?(?:al mese\s+)?(?:spendo|pago|metto)\s+(?:al mese\s+)?/gi,'')
-    .replace(/\b(?:al mese|ogni mese|mensili?)\b/gi,' ');
+    .replace(/\b(?:questo mese|sto mese|al mese|ogni mese|mensili?)\b/gi,' ');
   for(const part of cleaned.split(/\n|;|,(?!\d)|\.(?=\s|$)|\s+e\s+(?=(?:€\s*)?\d|[^,;\n]+?(?:\s|:)\d)/i)){
     const line=part.trim();
     if(!line)continue;
+
+    const repeated=line.match(/^(.+?)\s+([\p{L}\d]+)\s+(?:volta|volte|lezioni?|sedut[ae])\s+(?:da|per|a)\s+(?:€\s*)?([\p{L}\d,.]+)(?:\s*(?:€|euro))?(?:\s+(?:a lezione|ciascun[ao]|l'una))?$/iu);
+    if(repeated){
+      const label=repeated[1].replace(/^(?:per|a)\s+/i,'').replace(/\s+(?:ci\s+)?(?:vado|andrò|faccio|farò)(?:\s+solo)?$/i,'').trim();
+      const count=italianBudgetNumber(repeated[2]),unitCost=italianBudgetNumber(repeated[3]);
+      const amount=Math.round(count*unitCost*100)/100;
+      if(label&&Number.isInteger(count)&&count>0&&Number.isFinite(amount)&&amount>=0&&amount<=1e9){
+        proposals.push({label:(label[0].toLocaleUpperCase('it-IT')+label.slice(1)).slice(0,60),amount,calculation:count+' × '+money(Math.round(unitCost*100))});
+      }else unread.push(line);
+      continue;
+    }
     const prefix=line.match(start),suffix=line.match(end);
     if(!prefix&&!suffix){unread.push(line);continue;}
     const raw=prefix?prefix[1]:suffix[2];
@@ -452,6 +482,7 @@ function budgetTextDialog(){
     },undefined,'Vedi proposte');
 }
 function budgetReview({proposals,unread}){
+  const month=period();
 
   const existing=personalCategories();
   const findMatch=label=>{
@@ -465,16 +496,18 @@ function budgetReview({proposals,unread}){
   };
   const existingBudget=category=>Number.isFinite(category.target)?category.target:category.items.reduce((total,item)=>total+(Number(item.value)||0),0);
   let count=0;
-  const itemFields=({label='',amount=''})=>{
+  const itemFields=({label='',amount='',calculation=''})=>{
     const i=count++;
     const match=findMatch(label);
     return '<fieldset class="budget-proposal"><label><span><input type="checkbox" name="use-'+i+'" checked> Applica questa voce</span></label>'+
       field('label-'+i,'Categoria suggerita','text',label,'maxlength="60"')+number('amount-'+i,'Budget mensile',amount).replace('required ','')+
+      (calculation?'<small class="budget-destination">'+escape(calculation)+'</small>':'')+
       '<label class="budget-destination">Applica a<select name="destination-'+i+'"><option value="">Nuova categoria</option>'+
       existing.map(category=>'<option value="'+escape(category.id)+'"'+(match?.id===category.id?' selected':'')+'>'+
         escape(category.label)+' · '+money(Math.round(existingBudget(category)*100))+'</option>').join('')+'</select></label></fieldset>';
   };
   modal('Rivedi il budget',
+    '<label>Periodo<select name="budget-scope"><option value="month">Solo '+escape(monthLabel(month))+'</option><option value="usual">Budget abituale</option></select></label>'+
     '<p class="muted">Controlla «Applica a» per aggiornare una categoria esistente o crearne una nuova. Puoi cambiare importi e deselezionare le voci.</p>'+
     (unread.length?'<p class="muted">Da completare: '+escape(unread.join(' · '))+'</p>':'')+
     '<div id="budget-proposals">'+(proposals.length?proposals:[{}]).map(itemFields).join('')+'</div>'+
@@ -497,7 +530,7 @@ function budgetReview({proposals,unread}){
       if(!entries.size)throw Error('Scegli almeno una categoria da applicare.');
       const root=byId('screen').querySelector('section')?.shadowRoot;
       if(!root)throw Error('Riapri il Piano personale per applicare le categorie.');
-      const detail={entries:[...entries.values()],applied:false};
+      const detail={entries:[...entries.values()],month:f.get('budget-scope')==='month'?month:null,applied:false};
       root.dispatchEvent(new CustomEvent('filo-apply-budget-text',{detail}));
       if(!detail.applied)throw Error('Non è stato possibile salvare le categorie.');
       byId('status').textContent=entries.size===1?'Budget aggiornato.':entries.size+' budget aggiornati.';

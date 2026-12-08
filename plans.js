@@ -156,11 +156,13 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
 
     let monthMoves=[],activeMonth="",savedFromPlan=0,carry={incoming:0,outgoing:0},monthlyBalance=0;
     const incomeForMonth=()=>state.incomeByMonth?.[activeMonth]??state.income;
+    const categoryTarget=category=>category.targetByMonth?.[activeMonth]??category.target;
     function updateEnvelopeBalances(){
       state.categories.forEach((category,index)=>{
         const display=root.querySelector('[data-envelope-balance="'+index+'"]');
         if(!display)return;
-        const budget=Number.isFinite(category.target)?Math.max(category.target,category.carry||0):category.items.reduce((sum,item)=>sum+(Number(item.value)||0),0);
+        const target=categoryTarget(category);
+        const budget=Number.isFinite(target)?Math.max(target,category.carry||0):category.items.reduce((sum,item)=>sum+(Number(item.value)||0),0);
         const matches=(move,item)=>{const name=move.category.trim().toLowerCase(),label=item.label.trim().toLowerCase();return move.personalItemId?move.personalItemId===item.id:!move.personalCategoryId&&(name===label||name===label.split(' (')[0]);};
         const relevant=monthMoves.filter(move=>move.personalCategoryId?move.personalCategoryId===category.id:move.category.trim().toLowerCase()===category.label.trim().toLowerCase()||category.items.some(item=>matches(move,item)));
         const spent=relevant.reduce((sum,move)=>sum+move.amount,0);
@@ -173,14 +175,15 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         display.textContent='Residuo del mese: '+formatEuro((Math.round(budget*100)-spent)/100)+' · Speso: '+formatEuro(spent/100);
       });
     }
-    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail.moves;activeMonth=event.detail.month;savedFromPlan=event.detail.savedFromPlan;carry=event.detail.carry;monthlyBalance=event.detail.monthlyBalance;root.getElementById('incomeInput').value=incomeForMonth();updateCalculationsAndCharts();});
+    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail.moves;activeMonth=event.detail.month;savedFromPlan=event.detail.savedFromPlan;carry=event.detail.carry;monthlyBalance=event.detail.monthlyBalance;root.querySelectorAll('[data-envelope="month-target"]').forEach(input=>{input.value=state.categories[Number(input.dataset.categoryIndex)]?.targetByMonth?.[activeMonth]??'';});root.getElementById('incomeInput').value=incomeForMonth();updateCalculationsAndCharts();});
     function calculateMetrics() {
       const income = Math.max(0, Number(incomeForMonth()) || 0);
       let totalExpenses = 0;
 
       const categoryTotals = state.categories.map((cat,index) => {
         const itemsTotal=cat.items.reduce((acc,item)=>acc+Math.max(0,Number(item.value)||0),0);
-        const sum=Number.isFinite(cat.target)?Math.max(0,Math.round((cat.target-(cat.carry||0))*100)/100):itemsTotal;
+        const target=categoryTarget(cat);
+        const sum=Number.isFinite(target)?Math.max(0,Math.round((target-(cat.carry||0))*100)/100):itemsTotal;
         totalExpenses += sum;
         return {
           id: cat.id,
@@ -484,7 +487,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
               </span>
             </div>
 
-            <div class="category-envelope"><label>Budget della categoria<input type="number" min="0" step="0.01" inputmode="decimal" data-envelope="target" data-category-index="${catIdx}" value="${Number.isFinite(cat.target)?cat.target:'' }" placeholder="Facoltativo"></label><label>Avanzo dal mese prima<input type="number" min="0" step="0.01" inputmode="decimal" data-envelope="carry" data-category-index="${catIdx}" value="${Number.isFinite(cat.carry)?cat.carry:'' }"></label><small>Con un budget impostato, il totale indica quanto ricaricare. Le singole voci restano come dettaglio.</small></div>
+            <div class="category-envelope"><label>Budget abituale<input type="number" min="0" step="0.01" inputmode="decimal" data-envelope="target" data-category-index="${catIdx}" value="${Number.isFinite(cat.target)?cat.target:'' }" placeholder="Facoltativo"></label><label>Budget solo per questo mese<input type="number" min="0" step="0.01" inputmode="decimal" data-envelope="month-target" data-category-index="${catIdx}" value="${cat.targetByMonth?.[activeMonth]??''}" placeholder="Usa il budget abituale"></label><label>Avanzo dal mese prima<input type="number" min="0" step="0.01" inputmode="decimal" data-envelope="carry" data-category-index="${catIdx}" value="${Number.isFinite(cat.carry)?cat.carry:'' }"></label><small>Con un budget impostato, il totale indica quanto ricaricare. Le singole voci restano come dettaglio.</small></div>
             <p class="envelope-balance" data-envelope-balance="${catIdx}"></p>
             <!-- Lista Voci -->
             <div class="p-4 sm:p-5 space-y-3 flex-1">
@@ -748,14 +751,17 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         if(!input)return;
         const category=state.categories[Number(input.dataset.categoryIndex)];
         if(!category)return;
-        const key=input.dataset.envelope;
+        const monthly=input.dataset.envelope==='month-target';
+        if(monthly&&!activeMonth)return;
+        const target=monthly?(category.targetByMonth??={}):category;
+        const key=monthly?activeMonth:input.dataset.envelope;
         if(input.value===''){
           if(input.validity.badInput)return;
-          delete category[key];
+          delete target[key];
         }else{
           const number=input.valueAsNumber;
           if(!Number.isFinite(number)||number<0)return;
-          category[key]=Math.round(number*100)/100;
+          target[key]=Math.round(number*100)/100;
         }
         updateCalculationsAndCharts();
         saveState();
@@ -781,15 +787,14 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
       root.addEventListener('filo-apply-budget-text',event=>{
         const normalize=label=>label.trim().replace(/\s+/g,' ').toLocaleLowerCase('it-IT');
         const categories=state.categories.slice();
+        const month=event.detail.month;
         for(const {label,amount,categoryId} of event.detail.entries){
           const index=categories.findIndex(category=>categoryId?category.id===categoryId:normalize(category.label)===normalize(label));
           if(categoryId&&index<0)return;
-          if(index>=0){
-            const category=categories[index];
-            categories[index]={...category,target:amount};
-          }else{
-            categories.push({id:'cat-'+crypto.randomUUID(),label,color:'#4b805f',target:amount,items:[]});
-          }
+          const category=index>=0?categories[index]:{id:'cat-'+crypto.randomUUID(),label,color:'#4b805f',items:[]};
+          const updated=month?{...category,targetByMonth:{...category.targetByMonth,[month]:amount}}:{...category,target:amount};
+          if(index>=0)categories[index]=updated;
+          else categories.push(updated);
         }
         const next={...state,categories};
         try{localStorage.setItem(STORAGE_KEY,JSON.stringify(next));}catch{return;}
