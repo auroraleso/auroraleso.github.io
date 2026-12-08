@@ -18,7 +18,7 @@ main>header{position:static}.pocket-row{display:grid;grid-template-columns:minma
   .pocket-hero .actions [data-action="distribute-saving"]{grid-column:1/-1}
   #screen .card h2{margin-bottom:10px}
 }
-</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary">＋ Movimento</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=50"></script><script>
+.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=51"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'filo-bilancio-v1';
 const money = cents => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(cents / 100);
@@ -140,22 +140,22 @@ function personalChoices(){
 function budgetSourceOptions(choices,selectedIndex){
   return choices.map((choice,index)=>choice.item?'':'<option value="budget:'+index+'"'+(index===selectedIndex?' selected':'')+'>'+escape(choice.label)+'</option>').join('');
 }
-function move(id,kind='out') {
+function move(id,kind='out',fixed=false) {
   const old=state.moves.find(x=>x.id===id);
-  const salary=!old&&kind==='in';
-  const item=old || {id:uid(),kind,amount:0,date:activeDate(),category:kind==='in'?'Stipendio':'',note:kind==='in'?'Stipendio':'',extra:false};
+  const salary=!old&&kind==='in'&&!fixed;
+  const item=old || {id:uid(),kind,amount:0,date:activeDate(),category:kind==='in'?'Stipendio':'',note:salary?'Stipendio':'',extra:false};
   const choices=personalChoices();
   const savedChoice=choices.findIndex(choice=>!choice.item&&choice.category.id===item.personalCategoryId);
   const options=[['out','Spesa'],['in','Entrata'],...(item.kind==='save'?[['save','Accantonamento']]:[])];
-  modal(old?'Modifica movimento':salary?'Registra stipendio':'Nuovo movimento',
-    (salary?'<input type="hidden" name="kind" value="in">':'<label>Tipo<select name="kind">'+options.map(([v,l])=>'<option value="'+v+'" '+(item.kind===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>')+
+  modal(old?'Modifica movimento':salary?'Registra stipendio':fixed?(kind==='in'?'Ho ricevuto soldi':'Ho speso'):'Nuovo movimento',
+    (salary||fixed?'<input type="hidden" name="kind" value="'+kind+'">':'<label>Tipo<select name="kind">'+options.map(([v,l])=>'<option value="'+v+'" '+(item.kind===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>')+
     field('date','Data','date',item.date,'required')+number('amount','Importo in euro',item.amount?item.amount/100:'','0.01')+
     field('note','Descrizione','text',item.note,'required maxlength="100"')+
     '<div id="expenseFields"><label>Da dove scalare<select name="spendPocket"><option value="">Usa la categoria del movimento</option>'+
     budgetSourceOptions(choices,item.spendPocket?-1:savedChoice)+
     (item.spendPocket?'<optgroup label="Pocket virtuale già associato">'+state.goals.filter(g=>g.id===item.spendPocket).map(g=>'<option value="goal:'+escape(g.id)+'"'+(item.spendPocket===g.id?' selected':'')+'>'+escape(g.name)+' · '+money(pocketBalance(g))+'</option>').join('')+'</optgroup>':'')+'</select></label>'+field('category','Categoria','text',item.kind==='out'?item.category:'','maxlength="100" list="categories"')+
     '<datalist id="categories">'+[...state.rules,...personalChoices().map(c=>({name:c.label}))].map(r=>'<option value="'+escape(r.name)+'">').join('')+'</datalist><label><span><input name="extra" type="checkbox" '+(item.extra?'checked':'')+'> Spesa extra</span></label></div>',
-    f=>{const kind=f.get('kind'), newDate=f.get('date');const x={...item,kind,date:newDate,amount:cents(f,'amount'),note:f.get('note').trim(),category:kind==='save'?item.category:kind==='in'?'Entrate':f.get('category').trim()||'Altro',extra:kind==='out'&&f.has('extra')};const name=x.category.toLowerCase(),source=String(f.get('spendPocket')||'');
+    f=>{const kind=f.get('kind'), newDate=f.get('date');const x={...item,kind,date:newDate,amount:cents(f,'amount'),note:f.get('note').trim(),category:kind==='save'?item.category:kind==='in'?'Entrate':String(f.get('category')||'').trim()||'Altro',extra:kind==='out'&&f.has('extra')};const name=x.category.toLowerCase(),source=String(f.get('spendPocket')||'');
       const explicit=source.startsWith('budget:')?choices[Number(source.slice(7))]:null;
       if(kind==='out'&&explicit)x.category=explicit.label;
       const selected=explicit||choices.find(c=>c.label.toLowerCase()===name)||choices.find(c=>c.item&&c.label.split(' (')[0].toLowerCase()===name);
@@ -193,7 +193,11 @@ function goal(id) {
   },old&&!state.moves.some(x=>(x.kind==='save'&&x.category===g.id)||x.spendPocket===g.id)&&!(state.savingBatches||[]).some(b=>b.parts.some(p=>p.id===g.id))?()=>save(validate({...state,goals:state.goals.filter(x=>x.id!==g.id),
     savingsAdjustment:(state.savingsAdjustment||0)+pocketBalance(g)-(g.reserved||0)}),'Obiettivo eliminato.'):null);
 }
-byId('add').onclick=()=>move();
+byId('add').onclick=()=>{
+  modal('Aggiungi operazione',
+    '<div class="quick-actions">'+btn('quick-in','Ho ricevuto soldi')+btn('quick-out','Ho speso')+btn('quick-transfer','Sposta nei risparmi')+'</div>',()=>{},undefined,'Chiudi');
+  byId('form').querySelector('.modal-footer').hidden=true;
+};
 function changeMonth(step){
   const [year,month]=period().split('-').map(Number);
   const next=new Date(year,month-1+step,1);
@@ -265,7 +269,7 @@ validate=function(data){
   const isCash=n=>Number.isSafeInteger(n)&&n>=0&&n<=1e11;
   const isDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
   const pending=checked.pendingIncome;
-  if(pending!==undefined&&(!Array.isArray(pending)||!pending.every(x=>x&&typeof x.id==='string'&&/^[\w-]+$/.test(x.id)&&typeof x.note==='string'&&x.note.trim()&&x.note.length<=100&&isCash(x.amount)&&x.amount>0&&(x.expected===''||isDate(x.expected)))||new Set(pending.map(x=>x.id)).size!==pending.length))throw Error('Entrate attese non valide.');
+  if(pending!==undefined&&(!Array.isArray(pending)||!pending.every(x=>x&&typeof x.id==='string'&&/^[\w-]+$/.test(x.id)&&typeof x.note==='string'&&x.note.trim()&&x.note.length<=100&&isCash(x.amount)&&x.amount>0&&(x.kind===undefined||['in','out'].includes(x.kind))&&(x.expected===''||isDate(x.expected)))||new Set(pending.map(x=>x.id)).size!==pending.length))throw Error('Entrate attese non valide.');
   const adjustment=checked.savingsAdjustment??0;
   if(!Number.isSafeInteger(adjustment))throw Error('Correzione dei risparmi non valida.');
   const accounts=checked.savingsAccounts;
@@ -355,7 +359,8 @@ function cashOverview(){
   const plan=state.cashPlan;
   const current=plan&&plan.payday>=date();
   const pending=(state.pendingIncome||[]).slice().sort((a,b)=>(a.expected||'9999').localeCompare(b.expected||'9999'));
-  const total=pending.reduce((n,x)=>n+x.amount,0);
+  const total=pending.reduce((n,x)=>n+(x.kind==='out'?0:x.amount),0);
+  const payable=pending.reduce((n,x)=>n+(x.kind==='out'?x.amount:0),0);
   const spendable=card('Fino al prossimo stipendio',
     (current?row('Spendibile stimato','<b class="'+(plan.balance<plan.committed?'bad':'')+'">'+money(plan.balance-plan.committed)+'</b>')+
       row('Stipendio previsto il',escape(plan.payday.split('-').reverse().join('/')))+
@@ -363,13 +368,14 @@ function cashOverview(){
       '<p class="muted">'+(plan?'Aggiorna il saldo e la data del prossimo stipendio.':'Indica quanto hai a disposizione e quanto devi ancora pagare.')+'</p>')+
     '<p class="muted">Stima basata sul saldo che inserisci. Escludi i Pocket, poi sottrai solo le spese ancora da pagare.</p>'+
     '<div class="actions">'+btn('cash-plan',plan?'Aggiorna la stima':'Calcola lo spendibile','primary')+btn('save-from-account','Sposta nei risparmi')+'</div>');
-  const waiting=card('Entrate in attesa',
-    row('Totale atteso','<b>'+money(total)+'</b>')+
-    (pending.map(x=>row('<b>'+escape(x.note)+'</b><small>'+money(x.amount)+(x.expected?' · '+escape(x.expected.split('-').reverse().join('/')):' · Data da definire')+'</small>',
-      btn('collect:'+escape(x.id),'Incassato','primary')+' '+btn('pending:'+escape(x.id),'Modifica'))).join('')||'<p class="muted">Aggiungi un rimborso, una ripetizione o un conguaglio in arrivo.</p>')+
-    '<div class="actions">'+btn('pending','＋ Entrata attesa')+'</div>');
-  return '<div class="grid">'+spendable+waiting+'</div>';
+  const waiting=card('Importi da regolare',
+    row('Da incassare','<b>'+money(total)+'</b>')+row('Da pagare','<b>'+money(payable)+'</b>')+
+    (pending.map(x=>row('<b>'+escape(x.note)+'</b><small>'+(x.kind==='out'?'Da pagare · ':'Da incassare · ')+money(x.amount)+(x.expected?' · '+escape(x.expected.split('-').reverse().join('/')):' · Data da definire')+'</small>',
+      btn('collect:'+escape(x.id),x.kind==='out'?'Pagato':'Incassato','primary')+' '+btn('pending:'+escape(x.id),'Modifica'))).join('')||'<p class="muted">Qui trovi crediti e debiti ancora da regolare.</p>')+
+    '<div class="actions">'+btn('pending','Aggiungi credito o debito')+'</div>');
+  return waiting+'<details class="completed-pockets"><summary>Stima fino allo stipendio</summary>'+spendable+'</details>';
 }
+document.addEventListener('filo-open-savings',()=>{tab='goals';render();});
 function monthlyLedger(month){
   const moves=state.moves.filter(move=>move.date.startsWith(month+'-')&&!move.spendPocket);
   const recorded=metrics(moves);
@@ -402,7 +408,7 @@ function saveFromCurrentAccount(){
   const available=Math.max(0,monthlyLedger(month).monthlyBalance);
   modal('Dal saldo libero ai risparmi',
     row('Saldo libero del mese',money(available))+
-    (available>0?number('amount','Importo da spostare','','0.01','0.01',available/100):
+    (available>0?number('amount','Importo da spostare','','0.01','0.01',available/100)+'<p id="transfer-preview" aria-live="polite"></p>':
       '<p>Questo mese non hai saldo libero da spostare.</p>'),f=>{
       if(!available)return;
       const amount=cents(f,'amount');
@@ -410,6 +416,13 @@ function saveFromCurrentAccount(){
       const batch={month,amount,parts:[],free:amount,fromPlan:true};
       save(validate({...state,savingBatches:[...(state.savingBatches||[]),batch]}),'Importo spostato dal saldo del mese ai risparmi liberi.');
     },undefined,available?'Sposta':'OK');
+  if(available){
+    const input=byId('form').elements.amount;
+    input.oninput=()=>{
+      const amount=Math.round(input.valueAsNumber*100);
+      byId('transfer-preview').textContent=input.validity.valid?'Dopo lo spostamento · Disponibile '+money(available-amount)+' · Risparmi totali '+money(accessibleSavings()+assignedSavings()+amount):'';
+    };
+  }
 }
 function cashPlan(){
   const plan=state.cashPlan;
@@ -424,23 +437,25 @@ function pendingIncome(id,collect=false){
   const entries=state.pendingIncome||[], old=entries.find(x=>x.id===id);
   if(collect&&!old)return;
   const item=old||{id:uid(),note:'',amount:0,expected:''};
-  modal(collect?'Conferma incasso':old?'Modifica entrata attesa':'Nuova entrata attesa',
+  const outgoing=item.kind==='out';
+  modal(collect?(outgoing?'Conferma pagamento':'Conferma incasso'):old?'Modifica importo previsto':'Aggiungi importo previsto',
+    (collect?'':'<label>Tipo<select name="kind"><option value="in">Da incassare</option><option value="out"'+(outgoing?' selected':'')+'>Da pagare</option></select></label>')+
     field('note','Descrizione','text',item.note,'required maxlength="100"')+
-    number('amount',collect?'Importo ricevuto':'Importo atteso',item.amount?item.amount/100:'','0.01')+
-    (collect?field('date','Data di incasso','date',date(),'required max="'+date()+'"'):
+    number('amount',collect?(outgoing?'Importo pagato':'Importo ricevuto'):'Importo previsto',item.amount?item.amount/100:'','0.01')+
+    (collect?field('date',outgoing?'Data di pagamento':'Data di incasso','date',date(),'required max="'+date()+'"'):
       field('date','Data prevista (facoltativa)','date',item.expected)),
     f=>{
       const note=f.get('note').trim(),amount=cents(f,'amount'),day=f.get('date');
       if(collect){
         if(!(state.pendingIncome||[]).some(x=>x.id===id))throw Error('Questa entrata è già stata registrata.');
-        const movement={id:uid(),kind:'in',date:day,amount,note,category:'Entrate',extra:false};
+        const movement={id:uid(),kind:outgoing?'out':'in',date:day,amount,note,category:outgoing?'Altro':'Entrate',extra:outgoing};
         const next=validate({...state,pendingIncome:entries.filter(x=>x.id!==id),moves:[...state.moves,movement]});
         byId('period').value=day.slice(0,7);
-        save(next,'Incasso aggiunto al saldo libero del mese.');
+        save(next,outgoing?'Pagamento registrato nelle spese del mese.':'Incasso aggiunto al saldo libero del mese.');
       }else{
-        save(validate({...state,pendingIncome:put(entries,{id:item.id,note,amount,expected:day})}),'Entrata attesa salvata.');
+        save(validate({...state,pendingIncome:put(entries,{id:item.id,note,amount,expected:day,kind:f.get('kind')})}),'Importo previsto salvato.');
       }
-    },old&&!collect?()=>save({...state,pendingIncome:entries.filter(x=>x.id!==id)},'Entrata attesa eliminata.'):null);
+    },old&&!collect?()=>save({...state,pendingIncome:entries.filter(x=>x.id!==id)},'Importo previsto eliminato.'):null);
 }
 
 function pocketBalance(g){
@@ -591,11 +606,12 @@ render=function(){
     window.showFiloPlan(tab,byId('screen'),monthMoves.filter(move=>move.kind==='out'),period(),savedFromPlan,carry,monthlyBalance);
     if(tab==='reference-budget'){
             const screen=byId('screen');
+      const savings=screen.querySelector('section')?.shadowRoot?.getElementById('overview-savings');
+      if(savings)savings.textContent=money(accessibleSavings()+assignedSavings());
       const wasOpen=screen.querySelector('#cash-overview')?.open;
       screen.querySelector('#cash-overview')?.remove();
-      const cash=state.cashPlan;
-      const label=cash&&cash.payday>=date()?'Spendibile fino allo stipendio: '+money(cash.balance-cash.committed):'Spendibile ed entrate previste';
-      screen.insertAdjacentHTML('afterbegin','<details id="cash-overview" class="card completed-pockets"'+(wasOpen?' open':'')+'><summary>'+label+'</summary>'+cashOverview()+'</details>');
+      const label=(state.pendingIncome||[]).length?'Da incassare / Da pagare ('+state.pendingIncome.length+')':'Da incassare / Da pagare';
+      screen.insertAdjacentHTML('beforeend','<details id="cash-overview" class="card completed-pockets"'+(wasOpen?' open':'')+'><summary>'+label+'</summary>'+cashOverview()+'</details>');
     }
     return;
   }
@@ -681,7 +697,7 @@ function drawProjection(){
     },0);
 
     const change=margin-scheduled-(i===0?s.oneoff:0);
-    const expected=(state.pendingIncome||[]).filter(x=>x.expected&&monthNumber(x.expected.slice(0,7))===origin+i).reduce((n,x)=>n+x.amount,0);
+    const expected=(state.pendingIncome||[]).filter(x=>x.expected&&monthNumber(x.expected.slice(0,7))===origin+i).reduce((n,x)=>n+(x.kind==='out'?-x.amount:x.amount),0);
     series.push(series.at(-1)+change);
     withExpected.push(withExpected.at(-1)+change+expected);
   }
@@ -730,7 +746,12 @@ function setup(){
 }
 document.addEventListener('click',event=>{
   const action=event.target.closest('[data-action]')?.dataset.action;
-    if(action==='record-saving')recordSavings();
+  if(action?.startsWith('quick-')){
+    byId('dialog').close();
+    if(action==='quick-transfer')saveFromCurrentAccount();
+    else move(undefined,action==='quick-in'?'in':'out',true);
+  }
+  if(action==='record-saving')recordSavings();
   if(action==='distribute-saving')distributeSavings();
   if(action==='edit-saving-total')editSavingsTotal();
   if(action==='emergency')setEmergency();
