@@ -1,5 +1,5 @@
-const cacheName = 'filo-mobile-v54';
-const files = ['./index.html','./plans.js?v=54','./budget.html','./pac.html','./manifest.webmanifest','./icon-180.png?v=2','./icon-192.png?v=2','./icon-512.png?v=2'];
+const cacheName = 'filo-mobile-v55';
+const files = ['./index.html','./plans.js?v=55','./budget.html','./pac.html','./manifest.webmanifest','./icon-180.png?v=2','./icon-192.png?v=2','./icon-512.png?v=2'];
 self.addEventListener('install', event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files))));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('filo-mobile-') && key !== cacheName).map(key => caches.delete(key))))));
 self.addEventListener('fetch', event => {

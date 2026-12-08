@@ -18,7 +18,7 @@ main>header{position:static}.pocket-row{display:grid;grid-template-columns:minma
   .pocket-hero .actions [data-action="distribute-saving"]{grid-column:1/-1}
   #screen .card h2{margin-bottom:10px}
 }
-.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}.trend-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.trend-month{display:grid;justify-items:center;gap:6px;padding:4px 1px;font-size:clamp(10px,2.4vw,13px);line-height:1.15;min-width:0}.trend-month[aria-pressed=true]{border-color:#3e7257;background:#eff5ec}.trend-pair{display:flex;align-items:end;justify-content:center;gap:3px;height:85px;width:100%}.trend-pair i{width:26%;border-radius:4px 4px 0 0;background:#387957}.trend-pair i+i{background:#b3604d}.trend-key{display:flex;gap:16px;font-size:.85rem}.trend-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:#387957}.trend-key span+span:before{background:#b3604d}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=54"></script><script>
+.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}.trend-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.trend-month{display:grid;justify-items:center;gap:6px;padding:4px 1px;font-size:clamp(10px,2.4vw,13px);line-height:1.15;min-width:0}.trend-month[aria-pressed=true]{border-color:#3e7257;background:#eff5ec}.trend-pair{display:flex;align-items:end;justify-content:center;gap:3px;height:85px;width:100%}.trend-pair i{width:26%;border-radius:4px 4px 0 0;background:#387957}.trend-pair i+i{background:#b3604d}.trend-key{display:flex;gap:16px;font-size:.85rem}.trend-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:#387957}.trend-key span+span:before{background:#b3604d}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=55"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'filo-bilancio-v1';
 const money = cents => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(cents / 100);
@@ -103,7 +103,14 @@ function render() {
   const parts=allocation(m.available,state.goals);
   let body='';
   if(tab==='home') body='<div class="hero"><small>Disponibile da ripartire</small><strong>'+money(m.available)+'</strong><p>'+money(m.remaining)+' ancora riservati al budget del mese</p><div class="actions">'+btn('salary','＋ Registra stipendio')+btn('goto-goals','Vedi ripartizione')+'</div></div><div class="stats">'+[['Entrate',m.income],['Spese',m.out],['Accantonato',m.saved]].map(([label,n])=>'<div class="card"><small>'+label+'</small><strong>'+money(n)+'</strong></div>').join('')+'</div><div class="grid">'+card('Spese per categoria',chart(list,m.out))+card('Ultimi sei mesi',history())+'</div><div class="toolbar">'+card('Ultimi movimenti',moveRows(list.slice(0,5)))+'</div>';
-  if(tab==='moves') body='<div class="actions toolbar">'+[['all','Tutti'],['in','Entrate'],['out','Spese'],['extra','Extra'],['save','Risparmi'],['adjustment','Rettifiche']].map(([k,l])=>btn('filter:'+k,l,k===filter?'primary':'')).join('')+'</div>'+card('Registro',moveRows(list.filter(x=>filter==='all'||(filter==='extra'?x.extra:x.kind===filter))))+(filter==='all'||filter==='adjustment'?adjustmentHistory(period()):'');
+  if(tab==='moves'){
+    const filters=[['all','Tutti'],['in','Entrate'],['out','Spese'],['extra','Extra'],['save','Risparmi'],['adjustment','Rettifiche']];
+    body='<div class="actions toolbar">'+filters.map(([key,label])=>btn('filter:'+key,label,key===filter?'primary':'')).join('')+'</div>';
+    if(filter!=='adjustment')body+=card('Registro',moveRows(list.filter(move=>filter==='all'||(filter==='extra'?move.extra:move.kind===filter))));
+    if(filter==='all'||filter==='save')body+=transferHistory(period());
+    if(filter==='all'||filter==='adjustment')body+=adjustmentHistory(period());
+  }
+
   if(tab==='plan') body='<div class="actions toolbar">'+btn('rule','＋ Categoria','primary')+btn('income','Entrata prevista · '+money(state.income))+'</div>'+card('Limiti ricorrenti', '<p class="muted">I limiti valgono ogni mese. Le spese extra sono conteggiate a parte. L’entrata prevista serve a pianificare il budget.</p>'+row('Margine previsto',money(state.income-state.rules.reduce((n,r)=>n+r.amount,0)))+state.rules.map((r,i)=>{const spent=expense(list.filter(x=>!x.extra),r.name);return row('<b>'+escape(r.name)+'</b><small>'+money(spent)+' su '+money(r.amount)+'</small>'+track(spent,r.amount),btn('rule:'+i,'Modifica'));}).join('')+row('Spese extra',money(expense(list,'',true))));
   if(tab==='goals') body='<div class="actions toolbar">'+btn('goal','＋ Nuovo Pocket','primary')+'</div><div class="grid">'+card('Salvadanai personali',state.goals.map(g=>{const n=g.start+(g.reserved||0)+sum(state.moves.filter(x=>x.category===g.id),'save');return row('<b>'+escape(g.name)+'</b><small>'+money(n)+' su '+money(g.target)+' · Peso '+g.weight+'</small>'+track(n,g.target),btn('deposit:'+escape(g.id),'Versa')+' '+btn('goal:'+escape(g.id),'Modifica'));}).join('')||'<p class="muted">Crea il tuo primo Pocket, per esempio Casa, Viaggi o Fondo di emergenza.</p>')+card('Ripartizione del mese','<p class="muted">Il disponibile tiene conto delle spese, degli accantonamenti e delle voci di budget ancora da usare. Le quote seguono i pesi degli obiettivi.</p>'+row('Disponibile',money(m.available))+parts.map(p=>row(escape(p.goal.name),money(p.value))).join('')+(parts.length ? '<div class="actions">'+btn('allocate','Conferma accantonamenti','primary')+'</div>':''))+'</div>';
   if(tab==='data') body='<div class="toolbar">'+card('Backup e trasferimento','<p>I dati sono salvati in questo browser. Scarica il backup JSON per trasferirli su un altro dispositivo. Un backup contiene i tuoi dati personali. Puoi condividere il link dell’app. Ogni telefono parte da un bilancio vuoto e salva i propri dati. Conserva un backup se cambi telefono.</p><div class="actions">'+btn('export','Scarica backup JSON','primary')+btn('import','Importa backup o piano HTML')+'</div>')+'</div>';
@@ -238,11 +245,37 @@ document.addEventListener('click',e=>{
     });
   }
   if(key==='export') {
-    const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
-    const a=document.createElement('a');a.href=url;a.download='Filo_backup_'+date()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    try{
+      const plans=Object.fromEntries(planBackupKeys.map(name=>[name,JSON.parse(localStorage.getItem(name))]));
+      const backup={format:'filo-backup',version:1,ledger:state,plans};
+      const url=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));
+      const a=document.createElement('a');a.href=url;a.download='Filo_backup_'+date()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(error){byId('status').textContent='Backup non esportato. '+error.message;}
   }
   if(key==='import')byId('upload').click();
 });
+const planBackupKeys=['piano_risparmio_personale_v1','piano_pac_trade_republic_v1'];
+function restoreFullBackup(ledger,plans){
+  const [budgetKey,pacKey]=planBackupKeys;
+  const budget=plans?.[budgetKey],pac=plans?.[pacKey];
+  const text=value=>typeof value==='string';
+  const nonnegative=value=>Number.isFinite(value)&&value>=0;
+  if((budget!==null&&(!budget||!nonnegative(budget.income)||!Array.isArray(budget.categories)||
+    !budget.categories.every(category=>category&&text(category.id)&&text(category.label)&&text(category.color)&&Array.isArray(category.items)&&
+      category.items.every(item=>item&&text(item.id)&&text(item.label)&&nonnegative(item.value)))))||
+    (pac!==null&&(!pac||!nonnegative(pac.monthlyBudget)||!Array.isArray(pac.etfs)||!pac.etfs.every(etf=>etf&&text(etf.id)&&text(etf.name)&&text(etf.color)&&nonnegative(etf.amount))||
+      !pac.simulation||!['years','annualReturn','initialCapital'].every(field=>Number.isFinite(pac.simulation[field])))))throw Error('Piano personale o PAC non valido.');
+  const entries=[[key,ledger],[budgetKey,budget],[pacKey,pac]];
+  const previous=entries.map(([name])=>[name,localStorage.getItem(name)]);
+  const write=(name,value)=>value===null?localStorage.removeItem(name):localStorage.setItem(name,value);
+  try{
+    for(const [name,value] of entries)write(name,value===null?null:JSON.stringify(value));
+  }catch(error){
+    for(const [name,value] of previous)write(name,value);
+    throw error;
+  }
+  location.reload();
+}
 byId('upload').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';if(!file)return;
   try {
@@ -254,9 +287,14 @@ byId('upload').onchange=async e=>{
       if(state.rules.length && !confirm('Sostituire i limiti di budget e l’entrata prevista?'))return;
       save({...state,rules:plan.rules,income:plan.income},'Piano importato.');tab='plan';render();
     } else {
-      const next=validate(JSON.parse(raw));
-      if((state.moves.length||state.rules.length||state.goals.length||state.income||state.pendingIncome?.length||state.cashPlan) && !confirm('Il backup sostituirà tutti i dati attuali. Continuare?'))return;
-      save(next,'Backup importato.');
+      const backup=JSON.parse(raw);
+      const full=backup?.format==='filo-backup';
+      if(full&&backup.version!==1)throw Error('Versione del backup non supportata.');
+      const next=validate(full?backup.ledger:backup);
+      if(!confirm('Il backup sostituirà i dati attuali. Continuare?'))return;
+      if(full)restoreFullBackup(next,backup.plans);
+      else save(next,'Backup importato.');
+
     }
   } catch(error) { byId('status').textContent='Importazione fallita. '+error.message; }
 };
@@ -557,9 +595,19 @@ function adjacentMonth(month,step){
 }
 document.addEventListener('filo-save-surplus',({detail:available})=>{
   const month=period(),closings=state.monthClosings||{};
-  if(Object.hasOwn(closings,month)||!available){
-    modal('Chiudi il mese',Object.hasOwn(closings,month)?
-      '<p>Questo mese è già stato chiuso.</p>':'<p>Per questo mese non hai avanzo libero da spostare.</p>',()=>{},undefined,'OK');
+  if(Object.hasOwn(closings,month)){
+    modal('Riapri il mese',
+      '<p>Il riporto di '+money(closings[month])+' torna disponibile in questo mese. I trasferimenti ai risparmi restano registrati.</p>',
+      ()=>{
+        const nextClosings={...state.monthClosings};
+        if(Object.hasOwn(nextClosings,adjacentMonth(month,1)))throw Error('Riapri prima il mese successivo: il suo saldo include questo riporto.');
+        delete nextClosings[month];
+        save(validate({...state,monthClosings:nextClosings}),'Mese riaperto.');
+      },undefined,'Riapri il mese');
+    return;
+  }
+  if(monthlyLedger(month).monthlyBalance<0){
+    modal('Saldo del mese negativo','<p>Correggi il saldo prima di chiudere il mese.</p>',()=>{},undefined,'OK');
     return;
   }
   const next=adjacentMonth(month,1);
@@ -614,6 +662,26 @@ function editSavingsAccount(id){
 }
 const signedMoney=amount=>(amount>0?'+':amount<0?'−':'')+money(Math.abs(amount));
 const monthLabel=month=>new Intl.DateTimeFormat('it-IT',{month:'short',year:'2-digit',timeZone:'UTC'}).format(new Date(month+'-01T00:00:00Z'));
+function transferHistory(month){
+  const transfers=(state.savingBatches||[]).map((batch,index)=>({batch,index}))
+    .filter(({batch})=>batch.fromPlan===true&&batch.month===month).reverse();
+  if(!transfers.length)return '';
+  return card('Trasferimenti ai risparmi',transfers.map(({batch,index})=>row(
+    '<b>Dal saldo del mese</b><small>'+money(batch.amount)+'</small>',
+    btn('undo-transfer:'+index,'Annulla trasferimento'))).join(''));
+}
+function undoTransfer(index){
+  const batch=state.savingBatches?.[index];
+  if(!batch||batch.fromPlan!==true)return;
+  modal('Annulla trasferimento',
+    '<p>'+money(batch.amount)+' tornano nel saldo di '+escape(monthLabel(batch.month))+' e vengono scalati dai risparmi liberi.</p>',
+    ()=>{
+      if(state.savingBatches?.[index]!==batch)throw Error('Il trasferimento è cambiato. Riapri il registro.');
+      if(Object.hasOwn(state.monthClosings||{},batch.month))throw Error('Riapri il mese da Gestisci mese prima di annullare il trasferimento.');
+      if(batch.free!==batch.amount||batch.amount>accessibleSavings())throw Error('Servono '+money(batch.amount)+' nei risparmi liberi. Libera prima gli importi assegnati ai Pocket.');
+      save(validate({...state,savingBatches:state.savingBatches.filter((_,position)=>position!==index)}),'Trasferimento annullato.');
+    },undefined,'Annulla trasferimento');
+}
 function adjustmentHistory(month){
   const entries=(state.balanceJournal||[]).filter(entry=>entry.month===month);
   const total=state.monthBalanceAdjustments?.[month]?.amount||0;
@@ -689,7 +757,7 @@ render=function(){
     document.querySelectorAll('[data-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.tab===tab)));
     byId('title').textContent=tab==='reference-budget'?'Piano personale':'Piano PAC';
     const {moves:monthMoves,savedFromPlan,carry,monthlyBalance}=monthlyLedger(period());
-    window.showFiloPlan(tab,byId('screen'),monthMoves.filter(move=>move.kind==='out'),period(),savedFromPlan,carry,monthlyBalance);
+    window.showFiloPlan(tab,byId('screen'),monthMoves.filter(move=>move.kind==='out'),period(),savedFromPlan,{...carry,closed:Object.hasOwn(state.monthClosings||{},period())},monthlyBalance);
     if(tab==='reference-budget'){
             const screen=byId('screen');
       const savings=screen.querySelector('section')?.shadowRoot?.getElementById('overview-savings');
@@ -721,7 +789,7 @@ render=function(){
       (suggested?row('Quote suggerite complessive al mese',money(suggested)):'')+
       (completed.length?'<details class="completed-pockets"><summary>Completati ('+completed.length+')</summary>'+completed.map(pocketRow).join('')+'</details>':'')+
       '<div class="actions">'+btn('goal','＋ Pocket')+(state.goals.length?btn('assign','Destina a un Pocket'):'')+'</div>')+
-      card('Fondo di emergenza','<button class="pocket-row" data-action="emergency"><span><b>Fondo di emergenza</b><small>'+money(state.emergency||0)+'</small></span><span aria-hidden="true">›</span></button>')+'</div>'+savingsAccounts()+'<div class="actions">'+btn('export','Scarica backup Pocket (JSON)')+'</div>';
+      card('Fondo di emergenza','<button class="pocket-row" data-action="emergency"><span><b>Fondo di emergenza</b><small>'+money(state.emergency||0)+'</small></span><span aria-hidden="true">›</span></button>')+'</div>'+savingsAccounts()+'<div class="actions">'+btn('export','Scarica backup completo')+' '+btn('import','Ripristina da backup')+'</div>';
     return;
   }
   if(tab==='home'){
@@ -832,6 +900,7 @@ function setup(){
 }
 document.addEventListener('click',event=>{
   const action=event.target.closest('[data-action]')?.dataset.action;
+  if(action?.startsWith('undo-transfer:'))undoTransfer(Number(action.slice(14)));
   if(action?.startsWith('trend-month:')){byId('period').value=action.slice(12);render();}
   if(action?.startsWith('quick-')){
     byId('dialog').close();

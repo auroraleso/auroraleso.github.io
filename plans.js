@@ -232,7 +232,10 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         ].filter(Boolean).join(' · ');
       }
       const transfer=root.getElementById('save-plan-surplus');
-      if(transfer)transfer.dataset.available=Math.max(0,monthlyBalance);
+      if(transfer){
+        transfer.dataset.available=Math.max(0,monthlyBalance);
+        transfer.textContent=carry.closed?'Riapri il mese':'Chiudi il mese';
+      }
       const balanceDisplay=root.getElementById('actual-month-balance');
       if(balanceDisplay)balanceDisplay.textContent=formatEuro(monthlyBalance/100);
       surplusValEl.textContent = formatEuro(metrics.surplus);
