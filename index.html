@@ -18,7 +18,7 @@ main>header{position:static}.pocket-row{display:grid;grid-template-columns:minma
   .pocket-hero .actions [data-action="distribute-saving"]{grid-column:1/-1}
   #screen .card h2{margin-bottom:10px}
 }
-.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}.trend-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.trend-month{display:grid;justify-items:center;gap:6px;padding:4px 1px;font-size:clamp(10px,2.4vw,13px);line-height:1.15;min-width:0}.trend-month[aria-pressed=true]{border-color:#3e7257;background:#eff5ec}.trend-pair{display:flex;align-items:end;justify-content:center;gap:3px;height:85px;width:100%}.trend-pair i{width:26%;border-radius:4px 4px 0 0;background:#387957}.trend-pair i+i{background:#b3604d}.trend-key{display:flex;gap:16px;font-size:.85rem}.trend-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:#387957}.trend-key span+span:before{background:#b3604d}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=53"></script><script>
+.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}.trend-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.trend-month{display:grid;justify-items:center;gap:6px;padding:4px 1px;font-size:clamp(10px,2.4vw,13px);line-height:1.15;min-width:0}.trend-month[aria-pressed=true]{border-color:#3e7257;background:#eff5ec}.trend-pair{display:flex;align-items:end;justify-content:center;gap:3px;height:85px;width:100%}.trend-pair i{width:26%;border-radius:4px 4px 0 0;background:#387957}.trend-pair i+i{background:#b3604d}.trend-key{display:flex;gap:16px;font-size:.85rem}.trend-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:#387957}.trend-key span+span:before{background:#b3604d}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=54"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'filo-bilancio-v1';
 const money = cents => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(cents / 100);
@@ -634,10 +634,14 @@ function monthReport(month){
     adjustment:state.monthBalanceAdjustments?.[month]?.amount||0,
     transfers:monthlyLedger(month).savedFromPlan+sum(moves,'save')};
 }
+let trendWindowEnd;
 function renderTrends(){
   const selected=period();
-  const reports=Array.from({length:6},(_,index)=>monthReport(adjacentMonth(selected,index-5)));
-  const current=reports.at(-1),previous=reports.at(-2);
+  if(!trendWindowEnd||selected>trendWindowEnd)trendWindowEnd=selected;
+  if(selected<adjacentMonth(trendWindowEnd,-5))trendWindowEnd=adjacentMonth(selected,5);
+  const reports=Array.from({length:6},(_,index)=>monthReport(adjacentMonth(trendWindowEnd,index-5)));
+  const current=reports.find(report=>report.month===selected);
+  const previous=monthReport(adjacentMonth(selected,-1));
   const peak=Math.max(1,...reports.flatMap(report=>[report.income,report.out]));
   const categories=[...current.spending].sort((a,b)=>b[1]-a[1]);
   const categoryPeak=Math.max(1,...categories.map(([,amount])=>amount));
@@ -667,7 +671,7 @@ function renderTrends(){
   byId('screen').innerHTML='<div class="actions toolbar">'+btn('open-budget','Torna al Piano personale')+'</div><div class="grid">'+
     trendSummary+card('Entrate e spese · 6 mesi',monthBars+'<p class="trend-key"><span>Entrate</span><span>Spese</span></p>')+trendCategories+trendSavings+'</div>';
 }
-document.addEventListener('filo-trends',()=>{tab='trends';render();});
+document.addEventListener('filo-trends',()=>{trendWindowEnd=[period(),date().slice(0,7)].sort().at(-1);tab='trends';render();});
 const baseRender=render;
 render=function(){
   const isPlan=tab==='reference-budget'||tab==='reference-pac';
