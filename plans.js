@@ -154,7 +154,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
     }
 
 
-    let monthMoves=[],activeMonth="",savedFromPlan=0,carry={incoming:0,outgoing:0};
+    let monthMoves=[],activeMonth="",savedFromPlan=0,carry={incoming:0,outgoing:0},monthlyBalance=0;
     const incomeForMonth=()=>state.incomeByMonth?.[activeMonth]??state.income;
     function updateEnvelopeBalances(){
       state.categories.forEach((category,index)=>{
@@ -173,7 +173,7 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         display.textContent='Residuo del mese: '+formatEuro((Math.round(budget*100)-spent)/100)+' · Speso: '+formatEuro(spent/100);
       });
     }
-    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail.moves;activeMonth=event.detail.month;savedFromPlan=event.detail.savedFromPlan;carry=event.detail.carry;root.getElementById('incomeInput').value=incomeForMonth();updateCalculationsAndCharts();});
+    root.addEventListener('filo-month-moves',event=>{monthMoves=event.detail.moves;activeMonth=event.detail.month;savedFromPlan=event.detail.savedFromPlan;carry=event.detail.carry;monthlyBalance=event.detail.monthlyBalance;root.getElementById('incomeInput').value=incomeForMonth();updateCalculationsAndCharts();});
     function calculateMetrics() {
       const income = Math.max(0, Number(incomeForMonth()) || 0);
       let totalExpenses = 0;
@@ -232,7 +232,9 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
         ].filter(Boolean).join(' · ');
       }
       const transfer=root.getElementById('save-plan-surplus');
-      if(transfer)transfer.dataset.available=Math.max(0,Math.round(metrics.surplus*100));
+      if(transfer)transfer.dataset.available=Math.max(0,monthlyBalance);
+      const balanceDisplay=root.getElementById('actual-month-balance');
+      if(balanceDisplay)balanceDisplay.textContent=formatEuro(monthlyBalance/100);
       surplusValEl.textContent = formatEuro(metrics.surplus);
       totalExpEl.textContent = formatEuro(metrics.totalExpenses);
       expRatioEl.textContent = `${formatPercent(metrics.expensesRatio)} dell'entrata`;
@@ -1715,11 +1717,12 @@ function compactPlan(root,tab){
  const list=root.getElementById(budget?'categoriesContainer':'etfListContainer');
  const total=root.getElementById(budget?'surplusValue':'kpiAllocatedValue');
  const hero=document.createElement('div');hero.className='compact-hero';
- const caption=document.createElement('small');caption.textContent=budget?'Ti resta al mese':'Investi al mese';
+ const caption=document.createElement('small');caption.textContent=budget?'Saldo libero del mese':'Investi al mese';
  const value=document.createElement('strong');hero.append(caption,value);
  sections[0].before(hero);
  const update=()=>{value.textContent=total.textContent.trim();};
- new MutationObserver(update).observe(total,{childList:true,characterData:true,subtree:true});update();
+ if(budget)value.id='actual-month-balance';
+ else {new MutationObserver(update).observe(total,{childList:true,characterData:true,subtree:true});update();}
  function summary(title,element){
    const details=document.createElement('details');details.className='compact-fold';
    const label=document.createElement('summary');label.textContent=title;details.append(label);
@@ -1801,7 +1804,7 @@ function compactPlan(root,tab){
  root.append(style);
 }
 
-return (tab,screen,moves,month,savedFromPlan=0,carry={incoming:0,outgoing:0})=>{let view=views.get(tab);if(!view){view=document.createElement('section');screen.replaceChildren(view);const root=view.attachShadow({mode:'open'});factories[tab](root);
+return (tab,screen,moves,month,savedFromPlan=0,carry={incoming:0,outgoing:0},monthlyBalance=0)=>{let view=views.get(tab);if(!view){view=document.createElement('section');screen.replaceChildren(view);const root=view.attachShadow({mode:'open'});factories[tab](root);
  const legacy=root.querySelector('.plan-body header');
  if(legacy){
    const details=document.createElement('details');
@@ -1837,4 +1840,4 @@ return (tab,screen,moves,month,savedFromPlan=0,carry={incoming:0,outgoing:0})=>{
  }
  root.append(fields);
  views.set(tab,view);}else if(view.parentElement!==screen)screen.replaceChildren(view);if(tab==='reference-pac')window.dispatchEvent(new Event('resize'));
- else view.shadowRoot.dispatchEvent(new CustomEvent('filo-month-moves',{detail:{moves:moves||[],month,savedFromPlan,carry}}));};})();
+ else view.shadowRoot.dispatchEvent(new CustomEvent('filo-month-moves',{detail:{moves:moves||[],month,savedFromPlan,carry,monthlyBalance}}));};})();

@@ -18,7 +18,7 @@ main>header{position:static}.pocket-row{display:grid;grid-template-columns:minma
   .pocket-hero .actions [data-action="distribute-saving"]{grid-column:1/-1}
   #screen .card h2{margin-bottom:10px}
 }
-</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary">＋ Movimento</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=45"></script><script>
+</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary">＋ Movimento</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=48"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'filo-bilancio-v1';
 const money = cents => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(cents / 100);
@@ -561,7 +561,11 @@ render=function(){
   if(isPlan){
     document.querySelectorAll('[data-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.tab===tab)));
     byId('title').textContent=tab==='reference-budget'?'Piano personale':'Piano PAC';
-    window.showFiloPlan(tab,byId('screen'),monthList().filter(move=>move.kind==='out'&&!move.spendPocket),period(),(state.savingBatches||[]).filter(b=>b.fromPlan===true&&b.month===period()).reduce((total,b)=>total+b.amount,0),{incoming:state.monthClosings?.[adjacentMonth(period(),-1)]||0,outgoing:state.monthClosings?.[period()]||0});
+    const monthMoves=monthList().filter(move=>!move.spendPocket);
+    const savedFromPlan=(state.savingBatches||[]).filter(b=>b.fromPlan===true&&b.month===period()).reduce((total,b)=>total+b.amount,0);
+    const carry={incoming:state.monthClosings?.[adjacentMonth(period(),-1)]||0,outgoing:state.monthClosings?.[period()]||0};
+    const monthlyBalance=metrics(monthMoves).balance+carry.incoming-carry.outgoing-savedFromPlan;
+    window.showFiloPlan(tab,byId('screen'),monthMoves.filter(move=>move.kind==='out'),period(),savedFromPlan,carry,monthlyBalance);
     if(tab==='reference-budget'){
             const screen=byId('screen');
       const wasOpen=screen.querySelector('#cash-overview')?.open;
