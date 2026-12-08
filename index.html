@@ -18,7 +18,7 @@ main>header{position:static}.pocket-row{display:grid;grid-template-columns:minma
   .pocket-hero .actions [data-action="distribute-saving"]{grid-column:1/-1}
   #screen .card h2{margin-bottom:10px}
 }
-</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary">＋ Movimento</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=49"></script><script>
+</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary">＋ Movimento</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=50"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'filo-bilancio-v1';
 const money = cents => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(cents / 100);
@@ -271,6 +271,9 @@ validate=function(data){
   const accounts=checked.savingsAccounts;
   if(accounts!==undefined&&(!Array.isArray(accounts)||!accounts.every(a=>a&&typeof a.id==='string'&&/^[\w-]+$/.test(a.id)&&typeof a.name==='string'&&a.name.trim()&&a.name.length<=60&&isCash(a.amount))||new Set(accounts.map(a=>a.id)).size!==accounts.length))throw Error('Conti non validi.');
   if(checked.goals.some(g=>g.deadline&&(!isDate(g.deadline))))throw Error('Scadenza Pocket non valida.');
+  const adjustments=checked.monthBalanceAdjustments;
+  if(adjustments!==undefined&&(!adjustments||typeof adjustments!=='object'||Array.isArray(adjustments)||
+    !Object.entries(adjustments).every(([month,item])=>/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&item&&Number.isSafeInteger(item.amount)&&Math.abs(item.amount)<=2e11&&typeof item.note==='string'&&item.note.length<=100)))throw Error('Rettifiche mensili non valide.');
   const closings=checked.monthClosings;
   if(closings!==undefined&&(!closings||typeof closings!=='object'||Array.isArray(closings)||
     !Object.entries(closings).every(([month,amount])=>/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&isCash(amount))))throw Error('Chiusure mensili non valide.');
@@ -372,8 +375,28 @@ function monthlyLedger(month){
   const recorded=metrics(moves);
   const savedFromPlan=(state.savingBatches||[]).filter(batch=>batch.fromPlan===true&&batch.month===month).reduce((total,batch)=>total+batch.amount,0);
   const carry={incoming:state.monthClosings?.[adjacentMonth(month,-1)]||0,outgoing:state.monthClosings?.[month]||0};
-  return {moves,recorded,savedFromPlan,carry,monthlyBalance:recorded.balance+carry.incoming-carry.outgoing-savedFromPlan};
+  const adjustment=state.monthBalanceAdjustments?.[month]?.amount||0;
+  return {moves,savedFromPlan,carry,monthlyBalance:recorded.balance+carry.incoming-carry.outgoing-savedFromPlan+adjustment};
 }
+document.addEventListener('filo-edit-month-balance',()=>{
+  const month=period();
+  const adjustments=state.monthBalanceAdjustments||{};
+  const previous=adjustments[month];
+  const current=monthlyLedger(month).monthlyBalance;
+  modal('Modifica saldo libero',
+    number('amount','Saldo libero del mese',current/100,'-1000000000')+
+    field('note','Motivo (facoltativo)','text',previous?.note||'','maxlength="100"')+
+    '<p class="muted">La rettifica vale per questo mese. I prossimi movimenti aggiorneranno il saldo da questa cifra.</p>',
+    f=>{
+      const amount=cents(f,'amount')-monthlyLedger(month).monthlyBalance+(state.monthBalanceAdjustments?.[month]?.amount||0);
+      save(validate({...state,monthBalanceAdjustments:{...state.monthBalanceAdjustments,[month]:{amount,note:f.get('note').trim()}}}),'Saldo libero aggiornato.');
+    },previous?()=>{
+      const next={...state.monthBalanceAdjustments};
+      delete next[month];
+      save(validate({...state,monthBalanceAdjustments:next}),'Rettifica rimossa.');
+    }:null);
+});
+document.addEventListener('filo-transfer-month-balance',()=>saveFromCurrentAccount());
 function saveFromCurrentAccount(){
   const month=period();
   const available=Math.max(0,monthlyLedger(month).monthlyBalance);
@@ -564,20 +587,10 @@ render=function(){
   if(isPlan){
     document.querySelectorAll('[data-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.tab===tab)));
     byId('title').textContent=tab==='reference-budget'?'Piano personale':'Piano PAC';
-    const {moves:monthMoves,recorded,savedFromPlan,carry,monthlyBalance}=monthlyLedger(period());
+    const {moves:monthMoves,savedFromPlan,carry,monthlyBalance}=monthlyLedger(period());
     window.showFiloPlan(tab,byId('screen'),monthMoves.filter(move=>move.kind==='out'),period(),savedFromPlan,carry,monthlyBalance);
     if(tab==='reference-budget'){
             const screen=byId('screen');
-      const breakdownOpen=screen.querySelector('#balance-breakdown')?.open;
-      screen.querySelector('#balance-breakdown')?.remove();
-      const breakdown=row('Entrate registrate',money(recorded.income))+
-        row('Spese registrate',money(-recorded.out))+
-        (carry.incoming?row('Riporto dal mese precedente',money(carry.incoming)):'')+
-        (recorded.saved?row('Accantonamenti nei Pocket',money(-recorded.saved)):'')+
-        (savedFromPlan?row('Trasferimenti ai risparmi',money(-savedFromPlan)):'')+
-        (carry.outgoing?row('Riporto al mese successivo',money(-carry.outgoing)):'')+
-        row('Saldo libero del mese','<b>'+money(monthlyBalance)+'</b>');
-      screen.insertAdjacentHTML('afterbegin','<details id="balance-breakdown" class="card completed-pockets"'+(breakdownOpen?' open':'')+'><summary>Come si calcola il saldo libero</summary>'+breakdown+'<div class="actions">'+btn('save-from-account','Sposta nei risparmi')+'</div></details>');
       const wasOpen=screen.querySelector('#cash-overview')?.open;
       screen.querySelector('#cash-overview')?.remove();
       const cash=state.cashPlan;

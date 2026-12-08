@@ -1743,6 +1743,14 @@ function compactPlan(root,tab){
    transfer.textContent='Chiudi il mese';
    transfer.onclick=()=>document.dispatchEvent(new CustomEvent('filo-save-surplus',{detail:Number(transfer.dataset.available)||0}));
    hero.append(projection,movements,transfer);
+   for(const [label,eventName] of [['Modifica saldo libero','filo-edit-month-balance'],['Sposta nei risparmi','filo-transfer-month-balance']]){
+     const action=document.createElement('button');
+     action.type='button';
+     action.className='compact-projection';
+     action.textContent=label;
+     action.onclick=()=>document.dispatchEvent(new Event(eventName));
+     hero.append(action);
+   }
    const carryLine=document.createElement('small');
    carryLine.id='month-carry';carryLine.style.cssText='grid-column:1/-1;flex-basis:100%';
    carryLine.hidden=true;hero.append(carryLine);
