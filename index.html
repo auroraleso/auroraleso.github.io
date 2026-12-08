@@ -18,7 +18,7 @@ main>header{position:static}.pocket-row{display:grid;grid-template-columns:minma
   .pocket-hero .actions [data-action="distribute-saving"]{grid-column:1/-1}
   #screen .card h2{margin-bottom:10px}
 }
-.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}.trend-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.trend-month{display:grid;justify-items:center;gap:6px;padding:4px 1px;font-size:clamp(10px,2.4vw,13px);line-height:1.15;min-width:0}.trend-month[aria-pressed=true]{border-color:#3e7257;background:#eff5ec}.trend-pair{display:flex;align-items:end;justify-content:center;gap:3px;height:85px;width:100%}.trend-pair i{width:26%;border-radius:4px 4px 0 0;background:#387957}.trend-pair i+i{background:#b3604d}.trend-key{display:flex;gap:16px;font-size:.85rem}.trend-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:#387957}.trend-key span+span:before{background:#b3604d}.form textarea{display:block;width:100%;min-height:110px;resize:vertical;font:inherit;color:inherit;padding:12px;border:1px solid #cad7cc;border-radius:12px;background:#f8faf6}.budget-proposal{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;padding:12px;margin:0 0 8px;border:1px solid #d5e0d6;border-radius:12px;min-width:0}.budget-proposal>label:first-child{grid-column:1/-1}.closing-figures{background:#edf4ec;padding:4px 12px;border-radius:12px}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=56"></script><script>
+.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}.trend-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.trend-month{display:grid;justify-items:center;gap:6px;padding:4px 1px;font-size:clamp(10px,2.4vw,13px);line-height:1.15;min-width:0}.trend-month[aria-pressed=true]{border-color:#3e7257;background:#eff5ec}.trend-pair{display:flex;align-items:end;justify-content:center;gap:3px;height:85px;width:100%}.trend-pair i{width:26%;border-radius:4px 4px 0 0;background:#387957}.trend-pair i+i{background:#b3604d}.trend-key{display:flex;gap:16px;font-size:.85rem}.trend-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:#387957}.trend-key span+span:before{background:#b3604d}.form textarea{display:block;width:100%;min-height:110px;resize:vertical;font:inherit;color:inherit;padding:12px;border:1px solid #cad7cc;border-radius:12px;background:#f8faf6}.budget-proposal{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;padding:12px;margin:0 0 8px;border:1px solid #d5e0d6;border-radius:12px;min-width:0}.budget-proposal>label:first-child,.budget-proposal>.budget-destination{grid-column:1/-1}.closing-figures{background:#edf4ec;padding:4px 12px;border-radius:12px}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=57"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'filo-bilancio-v1';
 const money = cents => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(cents / 100);
@@ -452,14 +452,30 @@ function budgetTextDialog(){
     },undefined,'Vedi proposte');
 }
 function budgetReview({proposals,unread}){
+
+  const existing=personalCategories();
+  const findMatch=label=>{
+    const normalized=budgetLabelKey(label);
+    if(!normalized)return null;
+    const exact=existing.find(category=>budgetLabelKey(category.label)===normalized);
+    if(exact)return exact;
+    const words=value=>(' '+budgetLabelKey(value).replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ');
+    const candidates=existing.filter(category=>words(category.label).includes(words(label)));
+    return candidates.length===1?candidates[0]:null;
+  };
+  const existingBudget=category=>Number.isFinite(category.target)?category.target:category.items.reduce((total,item)=>total+(Number(item.value)||0),0);
   let count=0;
   const itemFields=({label='',amount=''})=>{
     const i=count++;
+    const match=findMatch(label);
     return '<fieldset class="budget-proposal"><label><span><input type="checkbox" name="use-'+i+'" checked> Applica questa voce</span></label>'+
-      field('label-'+i,'Categoria','text',label,'maxlength="60"')+number('amount-'+i,'Budget mensile',amount).replace('required ','')+'</fieldset>';
+      field('label-'+i,'Categoria suggerita','text',label,'maxlength="60"')+number('amount-'+i,'Budget mensile',amount).replace('required ','')+
+      '<label class="budget-destination">Applica a<select name="destination-'+i+'"><option value="">Nuova categoria</option>'+
+      existing.map(category=>'<option value="'+escape(category.id)+'"'+(match?.id===category.id?' selected':'')+'>'+
+        escape(category.label)+' · '+money(Math.round(existingBudget(category)*100))+'</option>').join('')+'</select></label></fieldset>';
   };
   modal('Rivedi il budget',
-    '<p class="muted">Modifica gli importi o deseleziona le voci. Un nome già presente aggiorna il suo budget mensile.</p>'+
+    '<p class="muted">Controlla «Applica a» per aggiornare una categoria esistente o crearne una nuova. Puoi cambiare importi e deselezionare le voci.</p>'+
     (unread.length?'<p class="muted">Da completare: '+escape(unread.join(' · '))+'</p>':'')+
     '<div id="budget-proposals">'+(proposals.length?proposals:[{}]).map(itemFields).join('')+'</div>'+
     '<div class="actions"><button type="button" id="budget-add-row">Aggiungi voce</button><button type="button" id="budget-edit-text">Modifica testo</button></div>',
@@ -471,9 +487,12 @@ function budgetReview({proposals,unread}){
         if(!label&&raw==='')continue;
         const amount=Number(raw);
         if(!label||raw===''||!Number.isFinite(amount)||amount<0||amount>1e9)throw Error('Indica nome e importo per ogni voce selezionata.');
-        const key=budgetLabelKey(label);
-        if(entries.has(key))throw Error('La categoria «'+label+'» compare due volte. Scegli un solo budget.');
-        entries.set(key,{label,amount});
+        const destination=String(f.get('destination-'+i)||'');
+        const match=existing.find(category=>category.id===destination)||
+          existing.find(category=>budgetLabelKey(category.label)===budgetLabelKey(label));
+        const key=match?'existing:'+match.id:'new:'+budgetLabelKey(label);
+        if(entries.has(key))throw Error('Più voci puntano a «'+(match?.label||label)+'». Tieni una sola voce con il budget complessivo.');
+        entries.set(key,{label,amount,categoryId:match?.id});
       }
       if(!entries.size)throw Error('Scegli almeno una categoria da applicare.');
       const root=byId('screen').querySelector('section')?.shadowRoot;

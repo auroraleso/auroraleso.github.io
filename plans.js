@@ -781,8 +781,9 @@ factories["reference-budget"]=function(root){const source="<!DOCTYPE html>\n<htm
       root.addEventListener('filo-apply-budget-text',event=>{
         const normalize=label=>label.trim().replace(/\s+/g,' ').toLocaleLowerCase('it-IT');
         const categories=state.categories.slice();
-        for(const {label,amount} of event.detail.entries){
-          const index=categories.findIndex(category=>normalize(category.label)===normalize(label));
+        for(const {label,amount,categoryId} of event.detail.entries){
+          const index=categories.findIndex(category=>categoryId?category.id===categoryId:normalize(category.label)===normalize(label));
+          if(categoryId&&index<0)return;
           if(index>=0){
             const category=categories[index];
             categories[index]={...category,target:amount};
