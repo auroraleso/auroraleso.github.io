@@ -18,7 +18,7 @@ main>header{position:static}.pocket-row{display:grid;grid-template-columns:minma
   .pocket-hero .actions [data-action="distribute-saving"]{grid-column:1/-1}
   #screen .card h2{margin-bottom:10px}
 }
-</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary">＋ Movimento</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=48"></script><script>
+</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary">＋ Movimento</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=49"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'filo-bilancio-v1';
 const money = cents => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(cents / 100);
@@ -359,7 +359,7 @@ function cashOverview(){
       row('Saldo libero indicato',money(plan.balance))+row('Da pagare prima dello stipendio',money(plan.committed)):
       '<p class="muted">'+(plan?'Aggiorna il saldo e la data del prossimo stipendio.':'Indica quanto hai a disposizione e quanto devi ancora pagare.')+'</p>')+
     '<p class="muted">Stima basata sul saldo che inserisci. Escludi i Pocket, poi sottrai solo le spese ancora da pagare.</p>'+
-    '<div class="actions">'+btn('cash-plan',plan?'Aggiorna la stima':'Calcola lo spendibile','primary')+btn('save-from-account','Dal conto ai risparmi')+'</div>');
+    '<div class="actions">'+btn('cash-plan',plan?'Aggiorna la stima':'Calcola lo spendibile','primary')+btn('save-from-account','Sposta nei risparmi')+'</div>');
   const waiting=card('Entrate in attesa',
     row('Totale atteso','<b>'+money(total)+'</b>')+
     (pending.map(x=>row('<b>'+escape(x.note)+'</b><small>'+money(x.amount)+(x.expected?' · '+escape(x.expected.split('-').reverse().join('/')):' · Data da definire')+'</small>',
@@ -367,23 +367,26 @@ function cashOverview(){
     '<div class="actions">'+btn('pending','＋ Entrata attesa')+'</div>');
   return '<div class="grid">'+spendable+waiting+'</div>';
 }
+function monthlyLedger(month){
+  const moves=state.moves.filter(move=>move.date.startsWith(month+'-')&&!move.spendPocket);
+  const recorded=metrics(moves);
+  const savedFromPlan=(state.savingBatches||[]).filter(batch=>batch.fromPlan===true&&batch.month===month).reduce((total,batch)=>total+batch.amount,0);
+  const carry={incoming:state.monthClosings?.[adjacentMonth(month,-1)]||0,outgoing:state.monthClosings?.[month]||0};
+  return {moves,recorded,savedFromPlan,carry,monthlyBalance:recorded.balance+carry.incoming-carry.outgoing-savedFromPlan};
+}
 function saveFromCurrentAccount(){
-  const month=period(),cash=state.cashPlan;
-  const current=cash&&cash.payday>=date();
-  const available=current?Math.max(0,cash.balance-cash.committed):1e11;
-  modal('Dal conto ai risparmi',
-    '<p class="muted">Registra soldi che hai già sul conto. L’importo viene scalato dal Piano personale del mese selezionato e aggiunto ai risparmi liberi.</p>'+
-    (current?row('Spendibile prima dello stipendio',money(available)):'')+
-    (available>0?number('amount','Importo da accantonare','','0.01','0.01',available/100):
-      '<p>La stima attuale non lascia somme disponibili dopo le spese da pagare.</p>'),f=>{
+  const month=period();
+  const available=Math.max(0,monthlyLedger(month).monthlyBalance);
+  modal('Dal saldo libero ai risparmi',
+    row('Saldo libero del mese',money(available))+
+    (available>0?number('amount','Importo da spostare','','0.01','0.01',available/100):
+      '<p>Questo mese non hai saldo libero da spostare.</p>'),f=>{
       if(!available)return;
       const amount=cents(f,'amount');
-      if(!Number.isSafeInteger(amount)||amount<1||amount>available)throw Error('Controlla l’importo disponibile.');
+      if(!Number.isSafeInteger(amount)||amount<1||amount>monthlyLedger(month).monthlyBalance)throw Error('Inserisci un importo entro il saldo libero del mese.');
       const batch={month,amount,parts:[],free:amount,fromPlan:true};
-      const next={...state,savingBatches:[...(state.savingBatches||[]),batch]};
-      if(current)next.cashPlan={...cash,balance:cash.balance-amount};
-      save(validate(next),'Importo accantonato nei risparmi liberi.');
-    },undefined,available?'Accantona':'OK');
+      save(validate({...state,savingBatches:[...(state.savingBatches||[]),batch]}),'Importo spostato dal saldo del mese ai risparmi liberi.');
+    },undefined,available?'Sposta':'OK');
 }
 function cashPlan(){
   const plan=state.cashPlan;
@@ -410,7 +413,7 @@ function pendingIncome(id,collect=false){
         const movement={id:uid(),kind:'in',date:day,amount,note,category:'Entrate',extra:false};
         const next=validate({...state,pendingIncome:entries.filter(x=>x.id!==id),moves:[...state.moves,movement]});
         byId('period').value=day.slice(0,7);
-        save(next,'Incasso registrato nei Movimenti. Aggiorna il saldo libero se vuoi includerlo nella stima.');
+        save(next,'Incasso aggiunto al saldo libero del mese.');
       }else{
         save(validate({...state,pendingIncome:put(entries,{id:item.id,note,amount,expected:day})}),'Entrata attesa salvata.');
       }
@@ -561,13 +564,20 @@ render=function(){
   if(isPlan){
     document.querySelectorAll('[data-tab]').forEach(button=>button.setAttribute('aria-current',String(button.dataset.tab===tab)));
     byId('title').textContent=tab==='reference-budget'?'Piano personale':'Piano PAC';
-    const monthMoves=monthList().filter(move=>!move.spendPocket);
-    const savedFromPlan=(state.savingBatches||[]).filter(b=>b.fromPlan===true&&b.month===period()).reduce((total,b)=>total+b.amount,0);
-    const carry={incoming:state.monthClosings?.[adjacentMonth(period(),-1)]||0,outgoing:state.monthClosings?.[period()]||0};
-    const monthlyBalance=metrics(monthMoves).balance+carry.incoming-carry.outgoing-savedFromPlan;
+    const {moves:monthMoves,recorded,savedFromPlan,carry,monthlyBalance}=monthlyLedger(period());
     window.showFiloPlan(tab,byId('screen'),monthMoves.filter(move=>move.kind==='out'),period(),savedFromPlan,carry,monthlyBalance);
     if(tab==='reference-budget'){
             const screen=byId('screen');
+      const breakdownOpen=screen.querySelector('#balance-breakdown')?.open;
+      screen.querySelector('#balance-breakdown')?.remove();
+      const breakdown=row('Entrate registrate',money(recorded.income))+
+        row('Spese registrate',money(-recorded.out))+
+        (carry.incoming?row('Riporto dal mese precedente',money(carry.incoming)):'')+
+        (recorded.saved?row('Accantonamenti nei Pocket',money(-recorded.saved)):'')+
+        (savedFromPlan?row('Trasferimenti ai risparmi',money(-savedFromPlan)):'')+
+        (carry.outgoing?row('Riporto al mese successivo',money(-carry.outgoing)):'')+
+        row('Saldo libero del mese','<b>'+money(monthlyBalance)+'</b>');
+      screen.insertAdjacentHTML('afterbegin','<details id="balance-breakdown" class="card completed-pockets"'+(breakdownOpen?' open':'')+'><summary>Come si calcola il saldo libero</summary>'+breakdown+'<div class="actions">'+btn('save-from-account','Sposta nei risparmi')+'</div></details>');
       const wasOpen=screen.querySelector('#cash-overview')?.open;
       screen.querySelector('#cash-overview')?.remove();
       const cash=state.cashPlan;
