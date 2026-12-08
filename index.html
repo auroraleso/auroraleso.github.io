@@ -18,7 +18,7 @@ main>header{position:static}.pocket-row{display:grid;grid-template-columns:minma
   .pocket-hero .actions [data-action="distribute-saving"]{grid-column:1/-1}
   #screen .card h2{margin-bottom:10px}
 }
-.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}.trend-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.trend-month{display:grid;justify-items:center;gap:6px;padding:4px 1px;font-size:clamp(10px,2.4vw,13px);line-height:1.15;min-width:0}.trend-month[aria-pressed=true]{border-color:#3e7257;background:#eff5ec}.trend-pair{display:flex;align-items:end;justify-content:center;gap:3px;height:85px;width:100%}.trend-pair i{width:26%;border-radius:4px 4px 0 0;background:#387957}.trend-pair i+i{background:#b3604d}.trend-key{display:flex;gap:16px;font-size:.85rem}.trend-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:#387957}.trend-key span+span:before{background:#b3604d}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=55"></script><script>
+.quick-actions{display:grid;gap:10px}.quick-actions button{text-align:left;min-height:50px;padding:12px 16px}.modal-footer[hidden]{display:none}.trend-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.trend-month{display:grid;justify-items:center;gap:6px;padding:4px 1px;font-size:clamp(10px,2.4vw,13px);line-height:1.15;min-width:0}.trend-month[aria-pressed=true]{border-color:#3e7257;background:#eff5ec}.trend-pair{display:flex;align-items:end;justify-content:center;gap:3px;height:85px;width:100%}.trend-pair i{width:26%;border-radius:4px 4px 0 0;background:#387957}.trend-pair i+i{background:#b3604d}.trend-key{display:flex;gap:16px;font-size:.85rem}.trend-key span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:3px;background:#387957}.trend-key span+span:before{background:#b3604d}.form textarea{display:block;width:100%;min-height:110px;resize:vertical;font:inherit;color:inherit;padding:12px;border:1px solid #cad7cc;border-radius:12px;background:#f8faf6}.budget-proposal{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;padding:12px;margin:0 0 8px;border:1px solid #d5e0d6;border-radius:12px;min-width:0}.budget-proposal>label:first-child{grid-column:1/-1}.closing-figures{background:#edf4ec;padding:4px 12px;border-radius:12px}</style><body><main><header><div class="brand">Filo <small> / Bilancio personale</small></div><button id="add" class="primary" aria-label="Aggiungi operazione">+ Aggiungi</button></header><nav aria-label="Sezioni"><button data-tab="reference-budget">Piano personale</button><button data-tab="reference-pac">Piano PAC</button><button data-tab="goals">Pocket virtuali</button></nav><div class="top"><h1 id="title"></h1><div class="month-picker" id="month-picker"><button type="button" id="prior-month" aria-label="Mese precedente">‹</button><output id="month-name" aria-live="polite"></output><button type="button" id="next-month" aria-label="Mese successivo">›</button><input type="hidden" id="period"></div></div><section id="screen"></section><p id="status" role="status"></p></main><dialog id="dialog" aria-labelledby="modal-title"><form id="form" class="form"></form></dialog><input type="file" accept=".json,.html,.htm" id="upload" hidden><script src="./plans.js?v=56"></script><script>
 const byId = id => document.getElementById(id);
 const key = 'filo-bilancio-v1';
 const money = cents => new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(cents / 100);
@@ -315,6 +315,7 @@ validate=function(data){
   const accounts=checked.savingsAccounts;
   if(accounts!==undefined&&(!Array.isArray(accounts)||!accounts.every(a=>a&&typeof a.id==='string'&&/^[\w-]+$/.test(a.id)&&typeof a.name==='string'&&a.name.trim()&&a.name.length<=60&&isCash(a.amount))||new Set(accounts.map(a=>a.id)).size!==accounts.length))throw Error('Conti non validi.');
   if(checked.goals.some(g=>g.deadline&&(!isDate(g.deadline))))throw Error('Scadenza Pocket non valida.');
+  if(checked.budgetLifeText!==undefined&&(typeof checked.budgetLifeText!=='string'||checked.budgetLifeText.length>4000))throw Error('Testo del budget non valido.');
   const journal=checked.balanceJournal;
   if(journal!==undefined&&(!Array.isArray(journal)||!journal.every(entry=>entry&&isDate(entry.date)&&/^\d{4}-(0[1-9]|1[0-2])$/.test(entry.month)&&Number.isSafeInteger(entry.amount)&&typeof entry.note==='string'&&entry.note.length<=100)))throw Error('Storico rettifiche non valido.');
   const snapshots=checked.savingsSnapshots;
@@ -419,6 +420,73 @@ function cashOverview(){
     '<div class="actions">'+btn('pending','Aggiungi credito o debito')+'</div>');
   return waiting+'<details class="completed-pockets"><summary>Stima fino allo stipendio</summary>'+spendable+'</details>';
 }
+
+function budgetSuggestions(text){
+  const moneyPattern='(?:\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:[,.]\\d{1,2})?)';
+  const start=new RegExp('^(?:€\\s*)?('+moneyPattern+')\\s*(?:€|euro\\b)?\\s*(?:per\\s+|di\\s+)?(.+)$','i');
+  const end=new RegExp('^(.+?)(?:\\s*[:=]\\s*|\\s+)(?:€\\s*)?('+moneyPattern+')\\s*(?:€|euro\\b)?$','i');
+  const proposals=[], unread=[];
+  const cleaned=text.replace(/\b(?:io\s+)?(?:al mese\s+)?(?:spendo|pago|metto)\s+(?:al mese\s+)?/gi,'')
+    .replace(/\b(?:al mese|ogni mese|mensili?)\b/gi,' ');
+  for(const part of cleaned.split(/\n|;|,(?!\d)|\.(?=\s|$)|\s+e\s+(?=(?:€\s*)?\d|[^,;\n]+?(?:\s|:)\d)/i)){
+    const line=part.trim();
+    if(!line)continue;
+    const prefix=line.match(start),suffix=line.match(end);
+    if(!prefix&&!suffix){unread.push(line);continue;}
+    const raw=prefix?prefix[1]:suffix[2];
+    const amount=Number(raw.includes(',')?raw.replaceAll('.','').replace(',','.'):raw.replace(/\.(?=\d{3}(?:\.|$))/g,''));
+    const label=(prefix?prefix[2]:suffix[1]).replace(/^[\s:–=-]+|[\s:–=-]+$/g,'').trim();
+    if(!label||!Number.isFinite(amount)||amount<0||amount>1e9){unread.push(line);continue;}
+    proposals.push({label:(label[0].toLocaleUpperCase('it-IT')+label.slice(1)).slice(0,60),amount});
+  }
+  return {proposals,unread};
+}
+const budgetLabelKey=label=>label.trim().replace(/\s+/g,' ').toLocaleLowerCase('it-IT');
+function budgetTextDialog(){
+  modal('Budget da testo',
+    '<label>Le tue spese mensili<textarea name="text" rows="6" maxlength="4000" placeholder="Spendo 40 euro per canto, 70 per psicologa e 35 per palestra">'+escape(state.budgetLifeText||'')+'</textarea></label>'+
+    '<p class="muted">Puoi scrivere o dettare con il microfono della tastiera. Indica un importo per ogni spesa mensile.</p>',f=>{
+      const text=String(f.get('text')||'').trim();
+      save(validate({...state,budgetLifeText:text}),'Testo del budget salvato.');
+      queueMicrotask(()=>budgetReview(budgetSuggestions(text)));
+    },undefined,'Vedi proposte');
+}
+function budgetReview({proposals,unread}){
+  let count=0;
+  const itemFields=({label='',amount=''})=>{
+    const i=count++;
+    return '<fieldset class="budget-proposal"><label><span><input type="checkbox" name="use-'+i+'" checked> Applica questa voce</span></label>'+
+      field('label-'+i,'Categoria','text',label,'maxlength="60"')+number('amount-'+i,'Budget mensile',amount).replace('required ','')+'</fieldset>';
+  };
+  modal('Rivedi il budget',
+    '<p class="muted">Modifica gli importi o deseleziona le voci. Un nome già presente aggiorna il suo budget mensile.</p>'+
+    (unread.length?'<p class="muted">Da completare: '+escape(unread.join(' · '))+'</p>':'')+
+    '<div id="budget-proposals">'+(proposals.length?proposals:[{}]).map(itemFields).join('')+'</div>'+
+    '<div class="actions"><button type="button" id="budget-add-row">Aggiungi voce</button><button type="button" id="budget-edit-text">Modifica testo</button></div>',
+    f=>{
+      const entries=new Map();
+      for(let i=0;i<count;i++){
+        if(!f.has('use-'+i))continue;
+        const label=String(f.get('label-'+i)||'').trim(),raw=f.get('amount-'+i);
+        if(!label&&raw==='')continue;
+        const amount=Number(raw);
+        if(!label||raw===''||!Number.isFinite(amount)||amount<0||amount>1e9)throw Error('Indica nome e importo per ogni voce selezionata.');
+        const key=budgetLabelKey(label);
+        if(entries.has(key))throw Error('La categoria «'+label+'» compare due volte. Scegli un solo budget.');
+        entries.set(key,{label,amount});
+      }
+      if(!entries.size)throw Error('Scegli almeno una categoria da applicare.');
+      const root=byId('screen').querySelector('section')?.shadowRoot;
+      if(!root)throw Error('Riapri il Piano personale per applicare le categorie.');
+      const detail={entries:[...entries.values()],applied:false};
+      root.dispatchEvent(new CustomEvent('filo-apply-budget-text',{detail}));
+      if(!detail.applied)throw Error('Non è stato possibile salvare le categorie.');
+      byId('status').textContent=entries.size===1?'Budget aggiornato.':entries.size+' budget aggiornati.';
+    },undefined,'Applica budget');
+  byId('budget-add-row').onclick=()=>byId('budget-proposals').insertAdjacentHTML('beforeend',itemFields({}));
+  byId('budget-edit-text').onclick=()=>{byId('dialog').close();budgetTextDialog();};
+}
+document.addEventListener('filo-budget-text',budgetTextDialog);
 document.addEventListener('filo-open-savings',()=>{tab='goals';render();});
 function monthlyLedger(month){
   const moves=state.moves.filter(move=>move.date.startsWith(month+'-')&&!move.spendPocket);
@@ -612,10 +680,14 @@ document.addEventListener('filo-save-surplus',({detail:available})=>{
   }
   const next=adjacentMonth(month,1);
   const nextLabel=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(next+'-01T00:00:00Z'));
+  const pending=(state.pendingIncome||[]).filter(item=>!item.expected||item.expected.slice(0,7)<=month);
+  const waitingIn=pending.filter(item=>item.kind!=='out').reduce((total,item)=>total+item.amount,0);
+  const waitingOut=pending.filter(item=>item.kind==='out').reduce((total,item)=>total+item.amount,0);
   modal('Chiudi il mese',
-    '<p>Avanzo libero del mese: <b>'+money(available)+'</b>.</p>'+
+    row('Disponibile a fine mese','<b>'+money(available)+'</b>')+
     number('amount','Quanto vuoi mettere nei risparmi?',0,'0','0.01',available/100)+
-    '<p id="close-month-preview" aria-live="polite"></p>',f=>{
+    '<div class="closing-figures" id="close-month-preview" aria-live="polite"></div>'+
+    (pending.length?'<p class="muted">Ancora da regolare · Da incassare '+money(waitingIn)+' · Da pagare '+money(waitingOut)+'</p>':''),f=>{
       if(Object.hasOwn(state.monthClosings||{},month))throw Error('Questo mese è già stato chiuso.');
       const amount=cents(f,'amount');
       if(!Number.isSafeInteger(amount)||amount<0||amount>available)throw Error('Inserisci una cifra entro l’avanzo disponibile.');
@@ -627,8 +699,8 @@ document.addEventListener('filo-save-surplus',({detail:available})=>{
   const input=byId('form').elements.amount;
   const preview=()=>{
     const amount=Math.round(input.valueAsNumber*100);
-    byId('close-month-preview').textContent=input.validity.valid?
-      money(amount)+' nei risparmi. '+money(available-amount)+' disponibili a '+nextLabel+'.':'';
+    byId('close-month-preview').innerHTML=input.validity.valid?
+      row('Nei risparmi','<b>'+money(amount)+'</b>')+row('A '+escape(nextLabel),'<b>'+money(available-amount)+'</b>'):'';
   };
   input.addEventListener('input',preview);
   preview();
