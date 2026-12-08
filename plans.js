@@ -1726,7 +1726,12 @@ function compactPlan(root,tab){
    transfer.type='button';transfer.id='save-plan-surplus';transfer.className='compact-projection';
    transfer.textContent='Chiudi il mese';
    transfer.onclick=()=>document.dispatchEvent(new CustomEvent('filo-save-surplus',{detail:Number(transfer.dataset.available)||0}));
-   hero.append(movements);
+   const trends=document.createElement('button');
+   trends.type='button';trends.className='compact-projection';trends.textContent='Andamento';
+   trends.onclick=()=>document.dispatchEvent(new Event('filo-trends'));
+   const shortcuts=document.createElement('div');shortcuts.className='compact-shortcuts';
+   shortcuts.append(movements,trends);hero.append(shortcuts);
+
    const savings=document.createElement('button');
    savings.type='button';savings.className='compact-savings';
    const savingsLabel=document.createElement('span');savingsLabel.textContent='Risparmi totali';
@@ -1839,6 +1844,7 @@ return (tab,screen,moves,month,savedFromPlan=0,carry={incoming:0,outgoing:0},mon
    tileStyle.textContent += "\n#categoriesContainer{align-items:stretch}\n#categoriesContainer>.category-tile:not([open])>summary{\n  grid-template-rows:auto minmax(2.5em,auto) auto 1fr;\n  min-height:136px;\n  height:100%;\n}\n#categoriesContainer>.category-tile:not([open]) .tile-balance{\n  grid-row:4;\n  line-height:1.25;\n  overflow-wrap:normal;\n}\n#categoriesContainer>.category-tile:not([open])>summary b{overflow-wrap:normal}\n.compact-hero{position:static}\n.plan-body footer{display:none}\n";
    tileStyle.textContent += "\n@media(max-width:640px){\n  .plan-body main{padding-inline:0!important}\n  .compact-hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:14px}\n  .compact-hero small{grid-column:1;align-self:center}\n  .compact-hero strong{grid-column:2/-1;justify-self:end}\n  .compact-hero .compact-projection{margin:0;min-height:44px;font-size:12px;line-height:1.15;padding:6px 3px}\n  .compact-fold > section{padding:12px}\n  #categoriesContainer{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}\n  #categoriesContainer > .category-tile:not([open]) > summary{min-height:120px;gap:4px;padding:10px}\n}\n";
    tileStyle.textContent += ".compact-savings{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px;border:1px solid #cdd9ce;background:#f8faf6;color:#214635;border-radius:16px;text-align:left;margin-bottom:12px;min-height:54px}.compact-savings b{font-size:20px;white-space:nowrap}.compact-tools .compact-projection{color:#214635;background:#f3f7f1;border:1px solid #cdd9ce;margin:5px;min-height:44px}.compact-hero #actual-month-balance{font-variant-numeric:tabular-nums}.compact-hero .compact-projection{grid-column:1/-1}";
+   tileStyle.textContent += ".compact-shortcuts{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}.compact-shortcuts .compact-projection{grid-column:auto;margin:0}";
    root.append(tileStyle);
  }
  root.append(fields);
